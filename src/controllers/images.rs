@@ -26,7 +26,7 @@ use crate::service::aws::s3::{AwsS3, S3Key};
 use crate::service::fal_ai::fal_client::{Lora, WebhookPayload};
 use crate::service::redis::redis::RedisCacheDriver;
 use crate::views::images::{ImageView, ImageViewList};
-use crate::{models::_entities::images::Entity, service::fal_ai::fal_client::FalAiClient, views};
+use crate::{service::fal_ai::fal_client::FalAiClient, views};
 
 pub const IMAGE_COST: i32 = 1;
 
@@ -98,7 +98,7 @@ pub mod routes {
 pub fn routes() -> Routes {
     Routes::new()
         .prefix(routes::Images::BASE)
-        .add(routes::Images::IMAGE, get(list))
+        // GET / (`list`) was removed: it returned every user's images without authentication.
         .add(routes::Images::IMAGE_GENERATE, post(generate_image))
         .add(routes::Images::IMAGE_CHECK_ID, get(check_image))
         .add(routes::Images::IMAGE_ID, get(get_one))
@@ -582,9 +582,4 @@ pub async fn get_one(
     let image_view = image.into();
     let website_options = WebsiteOptions::new().image(&image_view).language(&lang);
     views::images::show(&v, &website_options)
-}
-
-#[debug_handler]
-pub async fn list(State(ctx): State<AppContext>) -> Result<Response> {
-    format::json(Entity::find().all(&ctx.db).await?)
 }

@@ -1,0 +1,81 @@
+/* Ported from frontend/input.css. Fonts and static files are still served by the
+   Rust server under /static (proxied in development, see vite.config.ts). */
+@font-face {
+  font-family: "Bricolage Grotesque";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/static/fonts/BricolageGrotesque-Medium.woff2") format("woff2");
+}
+
+@import "tailwindcss";
+
+@theme {
+  --font-inter: Inter, ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji",
+    "Segoe UI Symbol", "Noto Color Emoji";
+  --font-bricon: "Bricolage Grotesque";
+
+  --color-p: #605dff;
+  --color-w: #ffffff;
+  --color-bg-web: #191e24;
+  --color-bg-web2: #191e24;
+  --color-grn-from: #605dff;
+  --color-grn-to: #f43098;
+  --color-dark-base: #1d232a;
+}
+
+@plugin "daisyui" {
+  themes: light --default, dark --prefersdark;
+}
+
+/* Navbar user menu: open on hover on desktop (was an inline <style> in navbar.html). */
+@media only screen and (min-width: 768px) {
+  .hover-menu:hover .hover-menu-panel {
+    opacity: 1;
+    height: auto;
+    overflow: visible;
+    transform: translateY(0);
+  }
+  .hover-menu-panel {
+    opacity: 0;
+    height: 0;
+    overflow: hidden;
+    transform: translateY(-10%);
+  }
+}
+
+@keyframes shine {
+  0% {
+    transform: translateX(-100%) skewX(-20deg);
+    opacity: 0.6;
+  }
+  80% {
+    opacity: 0.6;
+  }
+  100% {
+    transform: translateX(100%) skewX(-20deg);
+    opacity: 0;
+  }
+}
+
+.animate-shine-active::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to right,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 1) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  opacity: 0;
+  transform: translateX(-100%) skewX(-20deg);
+  animation: shine 1.2s ease-out;
+  pointer-events: none;
+}
+
+/* Inline SVG icons keep the markup of the old Tera partials; let the wrapper
+   behave like the bare <svg> did. */
+.icon {
+  display: contents;
+}

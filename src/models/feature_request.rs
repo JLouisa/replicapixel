@@ -29,9 +29,9 @@ impl ActiveModelBehavior for ActiveModel {
 #[derive(Debug, Clone, Deserialize, Validate, Constructor)]
 pub struct FeatureParams {
     pub user_id: i32,
-    #[validate(length(max = 30, message = "Name must be at least 30 characters long."))]
+    #[validate(length(max = 30, message = "The title can be at most 30 characters long."))]
     pub title: String,
-    #[validate(length(max = 140, message = "Name must be at least 140 characters long."))]
+    #[validate(length(max = 140, message = "The description can be at most 140 characters long."))]
     pub description: String,
 }
 impl FeatureParams {

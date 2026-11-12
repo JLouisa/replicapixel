@@ -1,4 +1,5 @@
 pub mod admin;
+pub mod api_v2;
 pub mod auth;
 pub mod dashboard;
 pub mod features;

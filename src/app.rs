@@ -110,6 +110,7 @@ impl Hooks for App {
             .add_route(controllers::dashboard::routes().layer(CookieConsentLayer::new()))
             .add_route(controllers::training_models::routes())
             .add_route(controllers::webhooks::routes())
+            .add_route(controllers::api_v2::routes())
             .add_route(controllers::policy::routes())
             .add_route(controllers::auth::routes().layer(CookieConsentLayer::new()));
 
@@ -126,6 +127,9 @@ impl Hooks for App {
             ))
             .await?;
         queue.register(DownloadWorker::build(ctx)).await?;
+        queue
+            .register(crate::workers::image_copy::ImageCopyWorker::build(ctx))
+            .await?;
         Ok(())
     }
 

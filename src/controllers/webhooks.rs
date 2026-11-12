@@ -12,6 +12,7 @@ use crate::service::fal_ai::fal_client::{FalAiClient, FluxApiWebhookResponse, St
 use crate::service::meta::meta::{EventData, UserData};
 use crate::workers::downloader::DownloadWorker;
 use crate::workers::downloader::DownloadWorkerArgs;
+use crate::workers::image_copy::{ImageCopyWorker, ImageCopyWorkerArgs};
 use crate::workers::meta_worker::{MetaConversionApiWorker, MetaConversionApiWorkerArgs};
 use crate::{
     service::stripe::stripe::StripeClient,
@@ -120,6 +121,12 @@ pub async fn fal_ai_video(
             return Ok((StatusCode::OK, "Model not found".to_string()).into_response());
         }
     };
+    // fal.ai retries webhooks. Only the first one may change state or refund.
+    if matches!(video.status, Status::Completed | Status::Failed)
+        || (video.status == Status::Processing && video.video_url_fal.is_some())
+    {
+        return Ok((StatusCode::OK, "Already processed").into_response());
+    }
     // Check the status of the response
     let video_url = match response.status {
         StatusResponse::Ok => {
@@ -183,6 +190,10 @@ pub async fn fal_ai_image(
             return Ok((StatusCode::OK, "Model not found".to_string()).into_response());
         }
     };
+    // fal.ai retries webhooks. Only the first one may change state or refund.
+    if image_already_settled(&image) {
+        return Ok((StatusCode::OK, "Already processed").into_response());
+    }
     // Check the status of the response
     let image_url = match response.status {
         StatusResponse::Ok => {
@@ -202,35 +213,39 @@ pub async fn fal_ai_image(
                 result
             }
         }
-        StatusResponse::Error => {
-            // If the status is Error, return the error payload
-            // let error_payload = response.error();
-
-            let db_txn = ctx.db.begin().await?;
-
-            // Get User and Image
-            let (_, user_credits) =
-                load_user_and_credits_with_user_id(&db_txn, &None, &Some(image.user_id)).await?;
-
-            // --- Update User Credits/Entitlements ---
-            user_credits.failed_update_credits(&db_txn, &image).await?;
-
-            image
-                .update_fal_image_url(&db_txn, None, Status::Failed)
-                .await?;
-
-            db_txn.commit().await?;
-
-            return Ok((StatusCode::OK).into_response());
-        }
+        StatusResponse::Error => None,
     };
 
-    // Update the image
-    image
-        .update_fal_image_url(&ctx.db, image_url, Status::Processing)
+    // An error, or a success without an image url (previously left the image
+    // stuck in Processing forever): mark it failed and refund the credit.
+    let Some(image_url) = image_url else {
+        let db_txn = ctx.db.begin().await?;
+        let (_, user_credits) =
+            load_user_and_credits_with_user_id(&db_txn, &None, &Some(image.user_id)).await?;
+        user_credits.failed_update_credits(&db_txn, &image).await?;
+        image
+            .update_fal_image_url(&db_txn, None, Status::Failed)
+            .await?;
+        db_txn.commit().await?;
+        return Ok((StatusCode::OK).into_response());
+    };
+
+    // Update the image, then copy it from fal.ai to S3 in the background.
+    let image = image
+        .update_fal_image_url(&ctx.db, Some(image_url), Status::Processing)
         .await?;
+    if let Err(e) = ImageCopyWorker::perform_later(&ctx, ImageCopyWorkerArgs::new(image.pid)).await
+    {
+        tracing::warn!("Failed to queue ImageCopyWorker for {}: {e}", image.pid);
+    }
 
     Ok((StatusCode::OK, "Payload successfully processed").into_response())
+}
+
+/// True once a webhook already moved the image past Pending.
+fn image_already_settled(image: &ImageModel) -> bool {
+    matches!(image.status, Status::Completed | Status::Failed)
+        || (image.status == Status::Processing && image.image_url_fal.is_some())
 }
 
 #[debug_handler]
@@ -242,6 +257,13 @@ pub async fn fal_ai_training(
 ) -> Result<Response> {
     dbg!(&response.request_id);
     let train_model = TrainingModelModel::find_by_request_id(&ctx.db, &response.request_id).await?;
+    // fal.ai retries webhooks. Only the first one may change state or refund.
+    if matches!(
+        train_model.training_status,
+        Status::Completed | Status::Failed
+    ) {
+        return Ok((StatusCode::OK, "Already processed").into_response());
+    }
     let train = TrainingModelActiveModel::from(train_model);
 
     // Check the status of the response

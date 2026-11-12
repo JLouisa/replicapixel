@@ -1,7 +1,15 @@
 <div
   id="video-card-completed-{{video.pid}}"
   class="cursor-pointer w-full max-w-sm rounded-xl overflow-hidden shadow-md bg-base-100 border border-base-300 hover:shadow-xl transition-shadow duration-200"
-  onclick="videoDialog('{{video.thumbnail_url | safe}}', '{{video_delete_link}}','{{video.pid}}', '{{video.video_url | safe}}', '{{video.title}}', '{{video.duration}}', '{{video.status}}', '{{video.user_prompt | safe}}')"
+  data-thumbnail="{{ video.thumbnail_url }}"
+  data-delete-link="{{ video_delete_link }}"
+  data-pid="{{ video.pid }}"
+  data-url="{{ video.video_url }}"
+  data-title="{{ video.title }}"
+  data-duration="{{ video.duration }}"
+  data-status="{{ video.status }}"
+  data-prompt="{{ video.user_prompt }}"
+  onclick="const d = this.dataset; videoDialog(d.thumbnail, d.deleteLink, d.pid, d.url, d.title, d.duration, d.status, d.prompt)"
 >
   <!-- Thumbnail -->
   <div class="relative pb-[56.25%] bg-base-200">

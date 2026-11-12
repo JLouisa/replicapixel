@@ -4,9 +4,9 @@
 use crate::domain::response::{handle_general_response, handle_general_response_text};
 use crate::domain::website::{Website, WebsiteOptions};
 use crate::models::_entities::sea_orm_active_enums::Status;
-use crate::models::_entities::training_models::{ActiveModel, Entity, Model};
+use crate::models::_entities::training_models::{Entity, Model};
 use crate::models::join::user_credits_models::load_user_and_one_training_model;
-use crate::models::training_models::{TrainingForm, TrainingFormParam};
+use crate::models::training_models::TrainingFormParam;
 use crate::models::users::UserPid;
 use crate::models::UserModel;
 use crate::service::aws::s3::{AwsS3, PresignedUrlRequest, PresignedUrlSafe, S3Key};
@@ -54,16 +54,13 @@ pub mod routes {
     }
 }
 
+// The scaffolded REST handlers (GET/POST /, GET/PUT/PATCH/DELETE /{id}) were
+// removed: they had no authentication, so anyone could list, change or delete
+// every user's training models. Neither frontend used them.
 pub fn routes() -> Routes {
     Routes::new()
         .prefix(routes::TrainingModel::BASE)
-        .add(routes::TrainingModel::TRAINING_MODELS, get(list))
-        .add(routes::TrainingModel::TRAINING_MODELS, post(add))
         .add(routes::TrainingModel::CHECK_ID_STATUS, get(check_model))
-        .add(routes::TrainingModel::TRAINING_MODELS_ID, get(get_one))
-        .add(routes::TrainingModel::TRAINING_MODELS_ID, delete(remove))
-        .add(routes::TrainingModel::TRAINING_MODELS_ID, put(update))
-        .add(routes::TrainingModel::TRAINING_MODELS_ID, patch(update))
         .add(
             routes::TrainingModel::TRAINING_MODELS_UPLOAD,
             post(upload_training),
@@ -158,12 +155,18 @@ pub async fn upload_training_completed(
 
 #[debug_handler]
 pub async fn check_model(
+    auth: auth::JWT,
     Path((id, status)): Path<(i32, Status)>,
     State(ctx): State<AppContext>,
     Extension(website): Extension<Website>,
     ViewEngine(v): ViewEngine<TeraView>,
 ) -> Result<Response> {
+    // Previously unauthenticated: any model could be read by its numeric id.
+    let user = UserModel::find_by_pid(&ctx.db, &auth.claims.pid).await?;
     let model = load_item(&ctx, id).await?;
+    if model.user_id != user.id {
+        return Err(Error::NotFound);
+    }
     // Check if status matches
     if status == model.training_status {
         return Ok(StatusCode::NO_CONTENT.into_response());
@@ -173,47 +176,4 @@ pub async fn check_model(
         .training_model(model.into())
         .build();
     views::training_models::training_models_update(v, &website_options)
-}
-
-//? ====== REST API ======
-#[debug_handler]
-pub async fn list(State(ctx): State<AppContext>) -> Result<Response> {
-    format::json(Entity::find().all(&ctx.db).await?)
-}
-
-#[debug_handler]
-pub async fn add(
-    State(ctx): State<AppContext>,
-    Json(params): Json<TrainingForm>,
-) -> Result<Response> {
-    let mut item = ActiveModel {
-        ..Default::default()
-    };
-    params.update(&mut item);
-    let item = item.insert(&ctx.db).await?;
-    format::json(item)
-}
-
-#[debug_handler]
-pub async fn update(
-    Path(id): Path<i32>,
-    State(ctx): State<AppContext>,
-    Json(params): Json<TrainingForm>,
-) -> Result<Response> {
-    let item = load_item(&ctx, id).await?;
-    let mut item = item.into_active_model();
-    params.update(&mut item);
-    let item = item.update(&ctx.db).await?;
-    format::json(item)
-}
-
-#[debug_handler]
-pub async fn remove(Path(id): Path<i32>, State(ctx): State<AppContext>) -> Result<Response> {
-    load_item(&ctx, id).await?.delete(&ctx.db).await?;
-    format::empty()
-}
-
-#[debug_handler]
-pub async fn get_one(Path(id): Path<i32>, State(ctx): State<AppContext>) -> Result<Response> {
-    format::json(load_item(&ctx, id).await?)
 }

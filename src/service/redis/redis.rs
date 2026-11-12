@@ -143,8 +143,12 @@ impl RedisCacheDriver {
     ) -> RedisResult<ConnectionManager> {
         let keep_alive_settings = TcpKeepalive::new()
             .with_time(Duration::from_secs(60))
-            .with_interval(Duration::from_secs(15))
-            .with_retries(5);
+            .with_interval(Duration::from_secs(15));
+        // Keepalive retry count is not configurable on Windows (socket2 only
+        // exposes it on Unix-like targets); without this gate the crate does not
+        // compile on Windows dev machines. Linux builds are unchanged.
+        #[cfg(not(windows))]
+        let keep_alive_settings = keep_alive_settings.with_retries(5);
         let tcp_settings = TcpSettings::default().set_keepalive(keep_alive_settings);
         let config = ConnectionManagerConfig::new().set_tcp_settings(tcp_settings);
         let connection_info = redis_settings.redis_url.as_str().into_connection_info()?;

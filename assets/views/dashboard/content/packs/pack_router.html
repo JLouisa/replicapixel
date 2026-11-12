@@ -12,19 +12,20 @@
     hx-swap="afterend"
     {% endif %} #}
     class="w-72 bg-base-100 shadow-md rounded-xl duration-500 hover:scale-105 hover:shadow-xl cursor-pointer"
-    onclick="packDialog( 
-      '{{ pack.pid }}',
-      '{{ options.user_credits.credit_amount }}',
-      '{{ pack.main_image | safe }}',
-      '{{ pack.images | safe }}',
-      '{{ pack.title }}',
-      '{{ pack.used }}',
-      '{{ pack.is_popular | default(value=false) }}',
-      '{{ pack.full_description }}',
-      '{{ pack.credits }}',
-      '{{ pack.num_images }}',
-      '{{ pack.features }}',
-    )"
+    {# Values go through escaped data-* attributes, never into the JS source,
+       so quotes in titles or descriptions cannot break out of the handler. #}
+    data-pid="{{ pack.pid }}"
+    data-user-credits="{{ options.user_credits.credit_amount }}"
+    data-main-image="{{ pack.main_image }}"
+    data-images="{{ pack.images | default(value=[]) | join(sep=',') }}"
+    data-title="{{ pack.title }}"
+    data-used="{{ pack.used }}"
+    data-popular="{{ pack.is_popular | default(value=false) }}"
+    data-description="{{ pack.full_description }}"
+    data-credits="{{ pack.credits }}"
+    data-num-images="{{ pack.num_images }}"
+    data-features="{{ pack.features | default(value=[]) | join(sep=',') }}"
+    onclick="const d = this.dataset; packDialog(d.pid, Number(d.userCredits), d.mainImage, d.images, d.title, d.used, d.popular, d.description, Number(d.credits), Number(d.numImages), d.features)"
   >
     <img
       src="{{ pack.main_image | safe }}"
