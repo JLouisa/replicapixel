@@ -116,7 +116,7 @@ impl From<StripeServiceError> for LocoError {
                 StatusCode::INTERNAL_SERVER_ERROR,
                 ErrorDetail::new("Db2", &e.to_string()),
             ),
-            StripeServiceError::LocoErr(loco_err) => LocoError::from(loco_err),
+            StripeServiceError::LocoErr(loco_err) => loco_err,
             StripeServiceError::JoinError(loco_err) => LocoError::from(loco_err),
         }
     }
@@ -203,7 +203,7 @@ impl From<MediaGenerationError> for loco_rs::Error {
             MediaGenerationError::DatabaseError(db_err) => loco_rs::Error::DB(db_err),
             MediaGenerationError::ConfigError(msg) => loco_rs::Error::CustomError(
                 StatusCode::PAYMENT_REQUIRED,
-                ErrorDetail::new("".to_string(), msg.into()),
+                ErrorDetail::new("".to_string(), msg),
             ),
             MediaGenerationError::CreditUpdateError(_) => loco_rs::Error::InternalServerError,
             MediaGenerationError::ModelError(model_err) => model_err.into(),

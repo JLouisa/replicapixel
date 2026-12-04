@@ -6,6 +6,7 @@ const USER_EMAIL: &str = "test@loco.com";
 const USER_PASSWORD: &str = "1234";
 
 pub struct LoggedInUser {
+    #[allow(dead_code)] // for tests that need the user
     pub user: users::Model,
     pub token: String,
 }
@@ -51,7 +52,7 @@ pub async fn init_user_login(request: &TestServer, ctx: &AppContext) -> LoggedIn
 }
 
 pub fn auth_header(token: &str) -> (HeaderName, HeaderValue) {
-    let auth_header_value = HeaderValue::from_str(&format!("Bearer {}", &token)).unwrap();
+    let auth_header_value = HeaderValue::from_str(&format!("Bearer {}", token)).unwrap();
 
     (HeaderName::from_static("authorization"), auth_header_value)
 }

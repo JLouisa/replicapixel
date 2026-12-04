@@ -28,7 +28,7 @@ impl ActiveModelBehavior for ActiveModel {
 impl Model {
     pub async fn load_item(&self, db: &impl ConnectionTrait) -> Result<Self> {
         let item = Entity::find_by_id(self.id).one(db).await?;
-        item.ok_or_else(|| Error::NotFound).map(|item| item.into())
+        item.ok_or_else(|| Error::NotFound)
     }
     pub async fn load_item_by_user_id(db: &impl ConnectionTrait, user: &Model) -> Result<Self> {
         let item = Model::find_by_user_id(db, user.id).await?;
@@ -75,7 +75,7 @@ impl Model {
         lang: &Language,
     ) -> ModelResult<Model> {
         let mut settings = self.clone().into_active_model();
-        settings.language = ActiveValue::set(lang.clone());
+        settings.language = ActiveValue::set(*lang);
         Ok(settings.update(db).await?)
     }
 }

@@ -31,8 +31,8 @@ impl Default for UserCreditsInit {
 }
 impl UserCreditsInit {
     pub fn update(&self, item: &mut ActiveModel) {
-        item.credit_amount = Set(self.credit_amount.clone());
-        item.model_amount = Set(self.model_amount.clone());
+        item.credit_amount = Set(self.credit_amount);
+        item.model_amount = Set(self.model_amount);
     }
 }
 
@@ -53,8 +53,8 @@ impl UserCreditsNew {
         }
     }
     pub fn update(&self, item: &mut ActiveModel) {
-        item.model_amount = Set(self.model_amount.clone());
-        item.credit_amount = Set(self.credit_amount.clone());
+        item.model_amount = Set(self.model_amount);
+        item.credit_amount = Set(self.credit_amount);
     }
     pub async fn add(&self, user_id: i32, ctx: &AppContext) -> Result<UserCreditsClient> {
         let init = UserCreditsNew::new(user_id);
@@ -83,10 +83,10 @@ pub struct UserCreditsClient {
 impl UserCreditsClient {
     pub fn update(&self, item: &mut ActiveModel) {
         item.id = Set(self.id);
-        item.pid = Set(self.pid.clone());
-        item.user_id = Set(self.user_id.clone());
-        item.credit_amount = Set(self.credit_amount.clone());
-        item.model_amount = Set(self.model_amount.clone());
+        item.pid = Set(self.pid);
+        item.user_id = Set(self.user_id);
+        item.credit_amount = Set(self.credit_amount);
+        item.model_amount = Set(self.model_amount);
     }
     pub async fn load_item(&self, ctx: &AppContext) -> Result<Self> {
         let item = Entity::find_by_id(self.id).one(&ctx.db).await?;
@@ -136,14 +136,14 @@ impl ActiveModelBehavior for ActiveModel {
 impl Model {
     pub fn update(&self, item: &mut ActiveModel) {
         item.id = Set(self.id);
-        item.pid = Set(self.pid.clone());
-        item.user_id = Set(self.user_id.clone());
-        item.credit_amount = Set(self.credit_amount.clone());
-        item.model_amount = Set(self.model_amount.clone());
+        item.pid = Set(self.pid);
+        item.user_id = Set(self.user_id);
+        item.credit_amount = Set(self.credit_amount);
+        item.model_amount = Set(self.model_amount);
     }
     pub async fn load_item(&self, db: &impl ConnectionTrait) -> Result<Self> {
         let item = Entity::find_by_id(self.id).one(db).await?;
-        item.ok_or_else(|| Error::NotFound).map(|item| item.into())
+        item.ok_or_else(|| Error::NotFound)
     }
     pub async fn load_item_by_user_id(db: &impl ConnectionTrait, user: &UserModel) -> Result<Self> {
         let item = Model::find_by_user_id(db, user.id).await?;
@@ -155,11 +155,11 @@ impl Model {
 impl ActiveModel {
     pub async fn save(credit: &Model, db: &impl ConnectionTrait) -> ModelResult<Self> {
         let item = ActiveModel {
-            id: ActiveValue::set(credit.id.clone()),
-            pid: ActiveValue::set(credit.pid.clone()),
-            user_id: ActiveValue::set(credit.user_id.clone()),
-            credit_amount: ActiveValue::set(credit.credit_amount.clone()),
-            model_amount: ActiveValue::set(credit.model_amount.clone()),
+            id: ActiveValue::set(credit.id),
+            pid: ActiveValue::set(credit.pid),
+            user_id: ActiveValue::set(credit.user_id),
+            credit_amount: ActiveValue::set(credit.credit_amount),
+            model_amount: ActiveValue::set(credit.model_amount),
             ..Default::default()
         };
 

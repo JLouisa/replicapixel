@@ -236,11 +236,11 @@ impl TransactionViewList {
     pub fn from_model(t: TransactionModelList, p: HashMap<i32, PlanModel>) -> Self {
         Self(
             t.as_ref()
-                .into_iter()
+                .iter()
                 .cloned()
                 .map(|x| {
                     let plan_name = match p.get(&x.plan_id) {
-                        Some(p) => PlanNames::from(p.plan_name.clone()),
+                        Some(p) => p.plan_name.clone(),
                         None => {
                             tracing::error!("Transaction has invalid plan_id {}", x.plan_id);
                             PlanNames::Max

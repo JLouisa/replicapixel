@@ -23,7 +23,7 @@ pub async fn load_user_and_order(
         .select_also(transactions::Entity)
         .one(db)
         .await
-        .map_err(|e| JoinError::Database(e))?
+        .map_err(JoinError::Database)?
         .ok_or_else(|| JoinError::UserNotFound("User not found".to_string()))?;
 
     let order = match order_opt {

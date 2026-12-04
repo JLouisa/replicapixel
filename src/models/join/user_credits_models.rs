@@ -254,7 +254,7 @@ pub async fn load_user_by_email_and_settings(
 
     if query_results.is_empty() {
         let user_exists = UserEntity::find()
-            .filter(users::Column::Email.eq(&email.to_string()))
+            .filter(users::Column::Email.eq(email.to_string()))
             .count(db)
             .await?
             > 0;
@@ -263,7 +263,7 @@ pub async fn load_user_by_email_and_settings(
         } else {
             return Err(JoinError::UserNotFound(format!(
                 "User {} found, but query with user settings failed.",
-                email.to_string()
+                email
             )));
         }
     }
@@ -372,7 +372,7 @@ pub async fn load_user_and_credits_with_user_id(
     }
 
     if let Some(id_val) = id {
-        query = query.filter(users::Column::Id.eq(id_val.clone()));
+        query = query.filter(users::Column::Id.eq(*id_val));
     }
 
     let query_results = query
@@ -397,7 +397,7 @@ pub async fn load_user_and_one_training_model(
     pid_uuid: &UserPid,
     model_pid_uuid: Uuid,
 ) -> Result<(UserModel, TrainingModelModel), JoinError> {
-    let pid_uuid = Uuid::parse_str(&pid_uuid.as_ref())?;
+    let pid_uuid = Uuid::parse_str(pid_uuid.as_ref())?;
     if let Some((user, training_model)) = UserEntity::find()
         .filter(users::Column::Pid.eq(pid_uuid.to_owned()))
         .join(JoinType::InnerJoin, users::Relation::TrainingModels.def())

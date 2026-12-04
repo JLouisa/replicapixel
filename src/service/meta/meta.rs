@@ -27,7 +27,7 @@ impl MetaConversionApiClient {
 
         let url = format!(
             "https://graph.facebook.com/v23.0/{}/events?access_token={}",
-            &meta_pixel_id, &meta_access_token
+            meta_pixel_id, meta_access_token
         );
 
         Self {
@@ -37,7 +37,7 @@ impl MetaConversionApiClient {
     }
 
     pub async fn page_view(&self, user_data: &UserData) -> Result<(), MetaConversionApiError> {
-        let event_data = EventData::page_view().set_user_data(&user_data);
+        let event_data = EventData::page_view().set_user_data(user_data);
         self.base(&event_data).await
     }
 
@@ -330,7 +330,7 @@ pub fn sha256_hash_opt(value: Option<String>) -> Option<String> {
 }
 
 pub fn split_full_name(user: &UserModel) -> (Option<String>, Option<String>) {
-    let parts: Vec<&str> = user.name.trim().split_whitespace().collect();
+    let parts: Vec<&str> = user.name.split_whitespace().collect();
 
     match parts.len() {
         0 => (None, None),

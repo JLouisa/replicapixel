@@ -62,10 +62,10 @@ impl UserCookieTrait<OAuth2UserProfile> for UserModel {
         let expiration_time =
             time::OffsetDateTime::now_utc() + time::Duration::seconds(jwt_ttl_secs as i64);
         let token = self
-            .generate_jwt(&jwt_secret.secret, jwt_ttl_secs as u64)
-            .or_else(|e| {
+            .generate_jwt(&jwt_secret.secret, jwt_ttl_secs)
+            .map_err(|e| {
                 tracing::error!("Failed to generate JWT: {:?}", e);
-                Err(CookieError::JwtCreationError(e.to_string()))
+                CookieError::JwtCreationError(e.to_string())
             })?;
 
         let cookie = AxumCookie::build(("auth", token))

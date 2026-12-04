@@ -89,7 +89,7 @@ impl ActiveModelBehavior for ActiveModel {
     {
         if !insert && self.updated_at.is_unchanged() {
             let mut this = self;
-            this.updated_at = sea_orm::ActiveValue::Set(Utc::now().naive_utc().into());
+            this.updated_at = sea_orm::ActiveValue::Set(Utc::now().naive_utc());
             Ok(this)
         } else {
             Ok(self)

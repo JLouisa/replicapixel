@@ -79,9 +79,9 @@ pub fn routes() -> Routes {
         );
 
     if cfg!(debug_assertions) {
-        pub const TEST_META_PAGEVIEW: &'static str = "/test/meta/pageview";
-        pub const TEST_META_CHECKOUT: &'static str = "/test/meta/checkout";
-        pub const TEST_META_PURCHASE: &'static str = "/test/meta/purchase";
+        pub const TEST_META_PAGEVIEW: &str = "/test/meta/pageview";
+        pub const TEST_META_CHECKOUT: &str = "/test/meta/checkout";
+        pub const TEST_META_PURCHASE: &str = "/test/meta/purchase";
         routes = routes
             .add(TEST_META_PAGEVIEW, get(test_meta_page_view))
             .add(TEST_META_CHECKOUT, get(test_meta_checkout))

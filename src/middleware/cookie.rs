@@ -53,6 +53,12 @@ struct CookieConsentData {
 
 #[derive(Clone)]
 pub struct CookieConsentLayer;
+impl Default for CookieConsentLayer {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl CookieConsentLayer {
     pub fn new() -> Self {
         Self {}

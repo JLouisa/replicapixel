@@ -94,12 +94,12 @@ impl TransactionDomain {
         }
     }
     pub fn update(&self, item: &mut TransactionActiveModel) {
-        item.pid = Set(self.pid.clone());
-        item.plan_id = Set(self.plan_id.clone());
-        item.credit_amount = Set(self.credit_amount.clone());
-        item.model_amount = Set(self.model_amount.clone() as i32);
+        item.pid = Set(self.pid);
+        item.plan_id = Set(self.plan_id);
+        item.credit_amount = Set(self.credit_amount);
+        item.model_amount = Set(self.model_amount);
         item.payment_id = Set(self.payment_id.clone());
-        item.status = Set(self.status.clone());
+        item.status = Set(self.status);
     }
 }
 
@@ -109,13 +109,13 @@ pub struct TransactionModelList(Vec<Model>);
 // implement your write-oriented logic here
 impl ActiveModel {
     pub async fn save(db: &impl ConnectionTrait, item: &TransactionDomain) -> ModelResult<Model> {
-        let payment_amount = (item.payment_amount.clone() * 100.0) as i64;
+        let payment_amount = (item.payment_amount * 100.0) as i64;
         let transaction = ActiveModel {
-            pid: ActiveValue::set(item.pid.clone()),
-            user_id: ActiveValue::set(item.user_id.clone()),
-            plan_id: ActiveValue::set(item.plan_id.clone()),
-            credit_amount: ActiveValue::set(item.credit_amount.clone()),
-            model_amount: ActiveValue::set(item.model_amount.clone()),
+            pid: ActiveValue::set(item.pid),
+            user_id: ActiveValue::set(item.user_id),
+            plan_id: ActiveValue::set(item.plan_id),
+            credit_amount: ActiveValue::set(item.credit_amount),
+            model_amount: ActiveValue::set(item.model_amount),
             payment_amount: ActiveValue::set(payment_amount),
             currency: ActiveValue::set(item.currency.clone()),
             payment_id: ActiveValue::set(item.payment_id.clone()),
@@ -147,7 +147,7 @@ impl Model {
         pid: &uuid::Uuid,
         db: &impl ConnectionTrait,
     ) -> ModelResult<Model> {
-        let found = Self::find_by_pid(&pid, db).await?;
+        let found = Self::find_by_pid(pid, db).await?;
         let mut new = ActiveModel::from(found);
         new.status = ActiveValue::Set(Status::Completed);
         let updated = new.update(db).await?;
@@ -160,7 +160,7 @@ impl Model {
         Ok(updated)
     }
     pub async fn find_by_pid(pid: &Uuid, db: &impl ConnectionTrait) -> ModelResult<Self> {
-        let condition = Condition::all().add(transactions::Column::Pid.eq(pid.clone()));
+        let condition = Condition::all().add(transactions::Column::Pid.eq(*pid));
         let user = Entity::find().filter(condition).one(db).await?;
         user.ok_or_else(|| ModelError::EntityNotFound)
     }
@@ -168,7 +168,7 @@ impl Model {
         pid: &Uuid,
         db: &impl ConnectionTrait,
     ) -> ModelResult<Option<Self>> {
-        let condition = Condition::all().add(transactions::Column::Pid.eq(pid.clone()));
+        let condition = Condition::all().add(transactions::Column::Pid.eq(*pid));
         let user = Entity::find().filter(condition).one(db).await?;
         Ok(user)
     }

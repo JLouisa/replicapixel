@@ -124,16 +124,11 @@ impl PackView {
     }
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone, AsRef, Constructor)]
+#[derive(Debug, Serialize, Deserialize, Clone, AsRef, Constructor, Default)]
 pub struct PackViewList(Vec<PackView>);
 impl PackViewList {
     pub fn into_inner(self) -> Vec<PackView> {
         self.0
-    }
-}
-impl Default for PackViewList {
-    fn default() -> Self {
-        Self(vec![])
     }
 }
 impl From<PackTranslatedList> for PackViewList {

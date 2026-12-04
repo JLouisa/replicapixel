@@ -97,9 +97,7 @@ async fn video_infinite_handler(
 
     let user_pid = UserPid::new(&auth.claims.pid);
     let user = load_user(&ctx.db, &user_pid).await?;
-    let videos: VideoModelList = load_videos_inf(&ctx.db, &user, &anchor_image_pid)
-        .await?
-        .into();
+    let videos: VideoModelList = load_videos_inf(&ctx.db, &user, &anchor_image_pid).await?;
     let videos = videos.into_view(&cache, &s3_client).await;
     let website_options = WebsiteOptions::new()
         .website(&website)

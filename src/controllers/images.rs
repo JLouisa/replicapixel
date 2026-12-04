@@ -165,26 +165,23 @@ impl ImageGenerationTrait for PackDomain {
         UserPrompt::new(prompt)
     }
     fn steps(&self) -> i32 {
-        self.num_inference_steps as i32
+        self.num_inference_steps
     }
     fn num_images(&self) -> i32 {
-        self.num_images as i32
+        self.num_images
     }
     fn image_size(&self) -> ImageSize {
         self.image_size
     }
     fn cost(&self) -> i32 {
-        self.credits as i32
+        self.credits
     }
     fn fal_model(&self) -> FalModel {
         ImageQuality::default().model()
     }
 
     fn process(self, model: &Option<TrainingModelModel>, user: &UserModel) -> ImageNewList {
-        let model_id = match model {
-            Some(m) => Some(m.id),
-            None => None,
-        };
+        let model_id = model.as_ref().map(|m| m.id);
         let loras = match model {
             Some(m) => match m.tensor_path.clone() {
                 Some(p) => vec![Lora {
@@ -196,7 +193,7 @@ impl ImageGenerationTrait for PackDomain {
             None => vec![],
         };
         let user_prompt = match model {
-            Some(m) => self.formatted_prompt(&m),
+            Some(m) => self.formatted_prompt(m),
             None => UserPrompt::new(self.pack_prompts.clone()),
         };
         let themes = Themes::from_title_url(&self.title_url);
@@ -250,10 +247,7 @@ impl ImageGenerationTrait for ImageGenRequestParams {
         self.quality.model()
     }
     fn process(self, model: &Option<TrainingModelModel>, user: &UserModel) -> ImageNewList {
-        let model_id = match model {
-            Some(m) => Some(m.id),
-            None => None,
-        };
+        let model_id = model.as_ref().map(|m| m.id);
         let sys_prompt = match model {
             Some(m) => self.prompt.formatted_prompt(m),
             None => SysPrompt::new(self.prompt.as_ref()),
@@ -313,11 +307,11 @@ async fn load_user_opt_training(
     let models = match params.training_model_pid {
         Some(pid) => {
             let (user, training_model) =
-                load_user_and_one_training_model(&ctx.db, &user_pid, pid).await?;
+                load_user_and_one_training_model(&ctx.db, user_pid, pid).await?;
             (user, Some(training_model))
         }
         None => {
-            let user = load_user(&ctx.db, &user_pid).await?;
+            let user = load_user(&ctx.db, user_pid).await?;
             (user, None)
         }
     };
@@ -382,7 +376,7 @@ pub async fn img_s3_download_link(
     };
     let url = ImageDownloadLink::new(cached_url);
 
-    return Ok((StatusCode::OK, Json(url)).into_response());
+    Ok((StatusCode::OK, Json(url)).into_response())
 }
 
 #[debug_handler]

@@ -16,7 +16,7 @@ impl StripeStatusService {
         session_id: &CheckoutSessionId,
         stripe_client: &StripeClient,
     ) -> Result<Session, loco_rs::Error> {
-        let session = CheckoutSession::retrieve(&stripe_client.client, &session_id, &[])
+        let session = CheckoutSession::retrieve(&stripe_client.client, session_id, &[])
             .await
             .map_err(|_| loco_rs::Error::Message(String::from("Error checking storage: 101")))?;
 

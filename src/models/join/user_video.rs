@@ -13,7 +13,7 @@ pub async fn load_user_and_video(
     pid_uuid: &str,
     video_pid: &Uuid,
 ) -> Result<(UserModel, VideoModel), JoinError> {
-    let pid_uuid = Uuid::parse_str(&pid_uuid)?;
+    let pid_uuid = Uuid::parse_str(pid_uuid)?;
     if let Some((user, video)) = UserEntity::find()
         .filter(users::Column::Pid.eq(pid_uuid.to_owned()))
         .join(JoinType::InnerJoin, users::Relation::Videos.def())

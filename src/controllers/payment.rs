@@ -133,7 +133,7 @@ pub fn routes() -> Routes {
 }
 
 async fn load_plan(db: &DatabaseConnection, name: &PlanNames) -> Result<PlanModel> {
-    let item = PlanModel::find_by_name(db, &name).await?;
+    let item = PlanModel::find_by_name(db, name).await?;
     Ok(item)
 }
 
@@ -197,10 +197,10 @@ async fn get_receipt_url_for_order(
 
     // 1. Retrieve the checkout session
     let checkout_session = CheckoutSessionId::from_str(&order.payment_id)
-        .map_err(|e| StripeClientError::ParseId(e))?;
+        .map_err(StripeClientError::ParseId)?;
     let session = CheckoutSession::retrieve(&client, &checkout_session, &[])
         .await
-        .map_err(|e| StripeClientError::StripeApi(e))?;
+        .map_err(StripeClientError::StripeApi)?;
 
     // 2. Extract the PaymentIntent ID
     let payment_intent_expandable = session.payment_intent.ok_or(StripeClientError::Internal(
@@ -214,7 +214,7 @@ async fn get_receipt_url_for_order(
     // 3. Retrieve the PaymentIntent
     let payment_intent = PaymentIntent::retrieve(&client, &pi_id, &[])
         .await
-        .map_err(|e| StripeClientError::StripeApi(e))?;
+        .map_err(StripeClientError::StripeApi)?;
 
     // 4. Extract the *latest* Charge ID from the PaymentIntent
     let latest_charge_expandable =
@@ -232,7 +232,7 @@ async fn get_receipt_url_for_order(
     // 5. Retrieve the Charge object using the Charge ID
     let charge = Charge::retrieve(&client, &charge_id, &[])
         .await
-        .map_err(|e| StripeClientError::StripeApi(e))?;
+        .map_err(StripeClientError::StripeApi)?;
 
     // 6. Get receipt_url from the charge
     let receipt_url = charge.receipt_url.ok_or(StripeClientError::Internal(
@@ -240,7 +240,7 @@ async fn get_receipt_url_for_order(
             .to_owned(),
     ))?;
 
-    return Ok((StatusCode::OK, receipt_url).into_response());
+    Ok((StatusCode::OK, receipt_url).into_response())
 }
 
 #[debug_handler]

@@ -150,7 +150,7 @@ impl PackTranslatedList {
         if lang == &Language::English {
             return packs.into();
         }
-        let language = lang.clone();
+        let language = *lang;
         let mut translation_map = HashMap::new();
         for translation in translations.0 {
             if translation.language == language {
@@ -233,17 +233,17 @@ impl CreatePackPayload {
         Ok(pack)
     }
     pub fn update(&self, item: &mut ActiveModel) {
-        item.pid = Set(self.pid.clone());
+        item.pid = Set(self.pid);
         item.title = Set(self.title.clone());
         item.title_url = Set(self.title_url.clone());
         item.short_description = Set(self.short_description.clone());
         item.full_description = Set(self.full_description.clone());
         item.pack_prompts = Set(self.pack_prompts.clone());
-        item.credits = Set(self.credits.clone());
+        item.credits = Set(self.credits);
         item.num_images = Set(self.num_images);
-        item.num_inference_steps = Set(self.num_inference_steps.clone());
-        item.stars = Set(self.stars.clone());
-        item.popular = Set(self.popular.clone());
+        item.num_inference_steps = Set(self.num_inference_steps);
+        item.stars = Set(self.stars);
+        item.popular = Set(self.popular);
         item.main_image = Set(self.main_image.clone());
         item.images = Set(Some(self.images.clone()));
         item.features = Set(Some(self.features.clone()));
@@ -319,7 +319,7 @@ impl Model {
         pack.ok_or_else(|| ModelError::EntityNotFound)
     }
     pub async fn find_by_pid(db: &DatabaseConnection, pid: &Uuid) -> ModelResult<Self> {
-        let condition = Condition::all().add(packs::Column::Pid.eq(pid.clone()));
+        let condition = Condition::all().add(packs::Column::Pid.eq(*pid));
         let pack = Entity::find().filter(condition).one(db).await?;
         pack.ok_or_else(|| ModelError::EntityNotFound)
     }
@@ -336,7 +336,7 @@ impl Model {
         Ok(packs)
     }
     pub async fn plus_used_one_pack(db: &DatabaseConnection, pid: &Uuid) -> ModelResult<Self> {
-        let condition = Condition::all().add(packs::Column::Pid.eq(pid.clone()));
+        let condition = Condition::all().add(packs::Column::Pid.eq(*pid));
         let pack = Entity::find()
             .filter(condition)
             .one(db)
@@ -377,7 +377,7 @@ impl Model {
         num: u64,
     ) -> ModelResult<Vec<Self>> {
         let anchor_item = Entity::find()
-            .filter(packs::Column::Pid.eq(anchor_item_pid.clone()))
+            .filter(packs::Column::Pid.eq(*anchor_item_pid))
             .one(db)
             .await?;
 
@@ -399,17 +399,17 @@ impl Model {
 impl ActiveModel {
     pub async fn save(db: &DatabaseConnection, pack: &CreatePackPayload) -> ModelResult<Model> {
         let item = ActiveModel {
-            pid: ActiveValue::set(pack.pid.clone()),
+            pid: ActiveValue::set(pack.pid),
             title: ActiveValue::set(pack.title.clone()),
             title_url: ActiveValue::set(pack.title_url.clone()),
             short_description: ActiveValue::set(pack.short_description.clone()),
             full_description: ActiveValue::set(pack.full_description.clone()),
             pack_prompts: ActiveValue::set(pack.pack_prompts.clone()),
-            credits: ActiveValue::set(pack.credits.clone()),
+            credits: ActiveValue::set(pack.credits),
             num_images: ActiveValue::set(pack.num_images),
-            num_inference_steps: ActiveValue::set(pack.num_inference_steps.clone()),
-            stars: ActiveValue::set(pack.stars.clone()),
-            popular: ActiveValue::set(pack.popular.clone()),
+            num_inference_steps: ActiveValue::set(pack.num_inference_steps),
+            stars: ActiveValue::set(pack.stars),
+            popular: ActiveValue::set(pack.popular),
             main_image: ActiveValue::set(pack.main_image.clone()),
             images: ActiveValue::set(Some(pack.images.clone())),
             features: ActiveValue::set(Some(pack.features.clone())),

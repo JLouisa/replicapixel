@@ -77,7 +77,7 @@ pub enum RedisKey {
 }
 impl ImageView {
     pub fn redis_key(&self) -> RedisKey {
-        RedisKey::S3PreUrl(self.pid.clone())
+        RedisKey::S3PreUrl(self.pid)
     }
 }
 impl VideoView {
@@ -98,11 +98,11 @@ impl VideoModel {
 }
 impl UserModel {
     pub fn redis_user_settings_key(&self) -> RedisKey {
-        let user_pid = UserPid::new(self.pid.clone());
+        let user_pid = UserPid::new(self.pid);
         RedisKey::UserSetting(user_pid)
     }
     pub fn redis_user_key(&self) -> RedisKey {
-        let user_pid = UserPid::new(self.pid.clone());
+        let user_pid = UserPid::new(self.pid);
         RedisKey::User(user_pid)
     }
 }
@@ -259,7 +259,7 @@ impl RedisCacheDriver {
             None => Ok(None),
         }
     }
-    pub async fn mget(&self, redis_keys: &Vec<RedisKey>) -> RedisDbResult<Vec<Option<String>>> {
+    pub async fn mget(&self, redis_keys: &[RedisKey]) -> RedisDbResult<Vec<Option<String>>> {
         let keys: Vec<String> = redis_keys.iter().map(|k| k.to_key()).collect();
         let mut conn = self.client.clone();
         let raw_values: Vec<Option<String>> = conn.mget(keys).await?;
@@ -329,7 +329,7 @@ async fn fetch_and_cache_web_images(
     key: &RedisKey,
     cache: &RedisCacheDriver,
 ) -> CacheResult<WebImages> {
-    let (images, is_degraded) = WebImages::web_images(&ctx.db, lang, &cache).await;
+    let (images, is_degraded) = WebImages::web_images(&ctx.db, lang, cache).await;
     let ttl = if is_degraded {
         WEB_IMAGES_DEGRADED_TTL_SECONDS
     } else {
@@ -362,16 +362,16 @@ pub async fn load_cached_web(
             Ok(data) => Ok(data),
             Err(err) => {
                 tracing::error!("Failed to deserialize cached web images: {}", err);
-                fetch_and_cache_web_images(ctx, lang, &key, &cache).await
+                fetch_and_cache_web_images(ctx, lang, &key, cache).await
             }
         },
         Ok(None) => {
             // tracing::info!("Web images not found in cache, loading from DB.");
-            fetch_and_cache_web_images(ctx, lang, &key, &cache).await
+            fetch_and_cache_web_images(ctx, lang, &key, cache).await
         }
         Err(err) => {
             tracing::error!("Failed to read from cache: {}", err);
-            fetch_and_cache_web_images(ctx, lang, &key, &cache).await
+            fetch_and_cache_web_images(ctx, lang, &key, cache).await
         }
     }
 }

@@ -127,7 +127,7 @@ impl PlanDomainList {
         translations: PlanTranslationModelList,
         lang: &Language,
     ) -> Self {
-        let language = lang.clone();
+        let language = *lang;
         if language == Language::English {
             return plans.into();
         }
@@ -196,13 +196,13 @@ impl Model {
         if *lang == Language::English {
             return Ok(Model::find_all_main(db).await?.into());
         }
-        Ok(Model::load_plan_and_all_translated(db, lang).await?.into())
+        Model::load_plan_and_all_translated(db, lang).await
     }
     pub async fn find_by_pid(db: &impl ConnectionTrait, pid: &Uuid) -> ModelResult<Self> {
         let user = Entity::find()
             .filter(
                 model::query::condition()
-                    .eq(plans::Column::Pid, pid.clone())
+                    .eq(plans::Column::Pid, *pid)
                     .build(),
             )
             .one(db)

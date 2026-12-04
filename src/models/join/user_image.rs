@@ -13,7 +13,7 @@ pub async fn load_user_and_image(
     pid_uuid: &str,
     img_pid: &Uuid,
 ) -> Result<(UserModel, ImageModel), JoinError> {
-    let pid_uuid = Uuid::parse_str(&pid_uuid)?;
+    let pid_uuid = Uuid::parse_str(pid_uuid)?;
     if let Some((user, image)) = UserEntity::find()
         .filter(users::Column::Pid.eq(pid_uuid.to_owned()))
         .join(JoinType::InnerJoin, users::Relation::Images.def())

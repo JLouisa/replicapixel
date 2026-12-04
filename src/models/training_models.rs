@@ -50,7 +50,7 @@ impl TrainingFormParam {
         self.name = Self::normalize(self.name.as_str());
     }
     pub fn from_form(&self, user: &UserModel, s3_key: &S3Key) -> TrainingForm {
-        let tw = format!("{}-{}", &self.name, &self.slug);
+        let tw = format!("{}-{}", self.name, self.slug);
         TrainingForm {
             pid: self.pid,
             user_id: user.id,
@@ -102,20 +102,20 @@ pub struct TrainingForm {
 
 impl TrainingForm {
     pub fn update(&self, item: &mut TrainingModelActiveModel) {
-        item.pid = Set(self.pid.clone());
+        item.pid = Set(self.pid);
         item.name = Set(self.name.clone());
-        item.sex = Set(self.sex.clone());
-        item.age = Set(self.age.clone() as i32);
-        item.eye_color = Set(self.eye_color.clone());
-        item.bald = Set(self.bald.clone());
-        item.steps = Set(self.steps.clone());
-        item.create_mask = Set(self.create_mask.clone());
-        item.is_style = Set(self.is_style.clone());
-        item.ethnicity = Set(self.ethnicity.clone());
-        item.based_on = Set(self.based_on.clone());
-        item.is_verified = Set(self.is_verified.clone());
+        item.sex = Set(self.sex);
+        item.age = Set(self.age as i32);
+        item.eye_color = Set(self.eye_color);
+        item.bald = Set(self.bald);
+        item.steps = Set(self.steps);
+        item.create_mask = Set(self.create_mask);
+        item.is_style = Set(self.is_style);
+        item.ethnicity = Set(self.ethnicity);
+        item.based_on = Set(self.based_on);
+        item.is_verified = Set(self.is_verified);
         item.fal_ai_request_id = Set(self.fal_ai_request_id.clone());
-        item.training_status = Set(self.training_status.clone());
+        item.training_status = Set(self.training_status);
         item.s3_key = Set(self.s3_key.clone());
         item.trigger_word = Set(self.trigger_word.clone());
         item.tensor_path = Set(self.tensor_path.clone());
@@ -124,26 +124,26 @@ impl TrainingForm {
     }
     pub async fn save(self, db: &impl ConnectionTrait) -> ModelResult<Model> {
         let item = training_models::ActiveModel {
-            pid: ActiveValue::set(self.pid.clone()),
+            pid: ActiveValue::set(self.pid),
             name: ActiveValue::set(self.name.clone()),
-            age: ActiveValue::set(self.age.clone() as i32),
-            user_id: ActiveValue::set(self.user_id.clone()),
-            sex: ActiveValue::set(self.sex.clone()),
-            based_on: ActiveValue::set(self.based_on.clone()),
-            ethnicity: ActiveValue::set(self.ethnicity.clone()),
-            eye_color: ActiveValue::set(self.eye_color.clone()),
-            bald: ActiveValue::set(self.bald.clone()),
+            age: ActiveValue::set(self.age as i32),
+            user_id: ActiveValue::set(self.user_id),
+            sex: ActiveValue::set(self.sex),
+            based_on: ActiveValue::set(self.based_on),
+            ethnicity: ActiveValue::set(self.ethnicity),
+            eye_color: ActiveValue::set(self.eye_color),
+            bald: ActiveValue::set(self.bald),
             trigger_word: ActiveValue::set(self.trigger_word.clone()),
             tensor_path: ActiveValue::set(self.tensor_path.clone()),
             thumbnail: ActiveValue::set(self.thumbnail.clone()),
-            training_status: ActiveValue::set(self.training_status.clone()),
+            training_status: ActiveValue::set(self.training_status),
             training_images: ActiveValue::set(self.training_images.clone()),
             fal_ai_request_id: ActiveValue::set(self.fal_ai_request_id.clone()),
             s3_key: ActiveValue::set(self.s3_key.clone()),
-            steps: ActiveValue::set(self.steps.clone()),
-            create_mask: ActiveValue::set(self.create_mask.clone()),
-            is_style: ActiveValue::set(self.is_style.clone()),
-            is_verified: ActiveValue::set(self.is_verified.clone()),
+            steps: ActiveValue::set(self.steps),
+            create_mask: ActiveValue::set(self.create_mask),
+            is_style: ActiveValue::set(self.is_style),
+            is_verified: ActiveValue::set(self.is_verified),
             ..Default::default()
         };
         let item = item.insert(db).await?;
@@ -184,7 +184,7 @@ impl Model {
         let training = training_models::Entity::find()
             .filter(
                 model::query::condition()
-                    .eq(training_models::Column::Id, id.clone())
+                    .eq(training_models::Column::Id, id)
                     .build(),
             )
             .one(db)
@@ -221,7 +221,7 @@ impl Model {
         let training = training_models::Entity::find()
             .filter(
                 model::query::condition()
-                    .eq(training_models::Column::Pid, pid.clone())
+                    .eq(training_models::Column::Pid, *pid)
                     .build(),
             )
             .one(db)
@@ -232,7 +232,7 @@ impl Model {
         let training = training_models::Entity::find()
             .filter(
                 model::query::condition()
-                    .eq(training_models::Column::Pid, pid.clone())
+                    .eq(training_models::Column::Pid, *pid)
                     .build(),
             )
             .one(db)
@@ -266,26 +266,26 @@ impl Model {
 impl ActiveModel {
     pub async fn save(db: &DatabaseConnection, params: &TrainingForm) -> ModelResult<Self> {
         let item = training_models::ActiveModel {
-            pid: ActiveValue::set(params.pid.clone()),
+            pid: ActiveValue::set(params.pid),
             name: ActiveValue::set(params.name.clone()),
-            age: ActiveValue::set(params.age.clone() as i32),
-            user_id: ActiveValue::set(params.user_id.clone()),
-            sex: ActiveValue::set(params.sex.clone()),
-            based_on: ActiveValue::set(params.based_on.clone()),
-            ethnicity: ActiveValue::set(params.ethnicity.clone()),
-            eye_color: ActiveValue::set(params.eye_color.clone()),
-            bald: ActiveValue::set(params.bald.clone()),
+            age: ActiveValue::set(params.age as i32),
+            user_id: ActiveValue::set(params.user_id),
+            sex: ActiveValue::set(params.sex),
+            based_on: ActiveValue::set(params.based_on),
+            ethnicity: ActiveValue::set(params.ethnicity),
+            eye_color: ActiveValue::set(params.eye_color),
+            bald: ActiveValue::set(params.bald),
             trigger_word: ActiveValue::set(params.trigger_word.clone()),
             tensor_path: ActiveValue::set(params.tensor_path.clone()),
             thumbnail: ActiveValue::set(params.thumbnail.clone()),
-            training_status: ActiveValue::set(params.training_status.clone()),
+            training_status: ActiveValue::set(params.training_status),
             training_images: ActiveValue::set(params.training_images.clone()),
             fal_ai_request_id: ActiveValue::set(params.fal_ai_request_id.clone()),
             s3_key: ActiveValue::set(params.s3_key.clone()),
-            steps: ActiveValue::set(params.steps.clone()),
-            create_mask: ActiveValue::set(params.create_mask.clone()),
-            is_style: ActiveValue::set(params.is_style.clone()),
-            is_verified: ActiveValue::set(params.is_verified.clone()),
+            steps: ActiveValue::set(params.steps),
+            create_mask: ActiveValue::set(params.create_mask),
+            is_style: ActiveValue::set(params.is_style),
+            is_verified: ActiveValue::set(params.is_verified),
             ..Default::default()
         };
 

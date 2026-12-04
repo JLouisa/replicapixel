@@ -150,15 +150,13 @@ impl HomeStats {
     }
     fn add_dot_separators(s: &str) -> String {
         let mut result = String::new();
-        let mut count = 0;
 
         // Iterate from right to left
-        for c in s.chars().rev() {
+        for (count, c) in s.chars().rev().enumerate() {
             if count != 0 && count % 3 == 0 {
                 result.push('.');
             }
             result.push(c);
-            count += 1;
         }
 
         // Reverse back to original order
@@ -223,7 +221,7 @@ impl Website {
             website_routes: WebsiteRoutes::init(),
             website_fields: WebsiteFormFields {
                 image_sizes: ImageSize::iter()
-                    .map(|s| (s.clone(), s.to_string()))
+                    .map(|s| (s, s.to_string()))
                     .collect::<Vec<_>>(),
                 languages: Language::iter().collect(),
                 create_model: CreateModel::init(),
@@ -300,8 +298,7 @@ impl WebImages {
                 tracing::error!("Failed to load packs: {}", e);
                 PackViewList::default()
             }
-        }
-        .into();
+        };
         let plans = match plans_result {
             Ok(plans) => plans,
             Err(e) => {
@@ -572,7 +569,7 @@ impl<'a> WebsiteOptions<'a> {
     /// Sets the options required for a full-page layout.
     pub fn language(self, language: &'a Language) -> Self {
         Self {
-            language: language.clone(),
+            language: *language,
             ..self
         }
     }

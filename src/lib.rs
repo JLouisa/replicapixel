@@ -1,3 +1,7 @@
+// Loco's Error is large and returned by nearly every function, and axum
+// handlers take one argument per extractor: these lints would only add noise.
+#![allow(clippy::result_large_err, clippy::too_many_arguments)]
+
 pub mod app;
 pub mod controllers;
 pub mod data;

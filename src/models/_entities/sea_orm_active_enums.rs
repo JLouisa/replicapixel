@@ -17,16 +17,13 @@ use strum::{Display, EnumIter, EnumString};
     Ord,
 )]
 #[sea_orm(rs_type = "String", db_type = "Enum", enum_name = "sex")]
+#[derive(Default)]
 pub enum Sex {
     #[sea_orm(string_value = "Male")]
+    #[default]
     Male,
     #[sea_orm(string_value = "Female")]
     Female,
-}
-impl Default for Sex {
-    fn default() -> Self {
-        Sex::Male
-    }
 }
 
 #[derive(
@@ -95,12 +92,14 @@ pub enum PlanCategory {
     Ord,
 )]
 #[sea_orm(rs_type = "String", db_type = "Enum", enum_name = "status")]
+#[derive(Default)]
 pub enum Status {
     #[sea_orm(string_value = "Completed")]
     Completed,
     #[sea_orm(string_value = "Training")]
     Training,
     #[sea_orm(string_value = "Pending")]
+    #[default]
     Pending,
     #[sea_orm(string_value = "Processing")]
     Processing,
@@ -109,32 +108,24 @@ pub enum Status {
     #[sea_orm(string_value = "Cancelled")]
     Cancelled,
 }
-impl Default for Status {
-    fn default() -> Self {
-        Status::Pending
-    }
-}
 
 #[derive(
     Serialize, Deserialize, Debug, Clone, Copy, EnumIter, Display, DeriveActiveEnum, PartialEq, Eq,
 )]
 #[sea_orm(rs_type = "String", db_type = "Enum", enum_name = "image_format")]
 #[serde(rename_all = "lowercase")]
+#[derive(Default)]
 pub enum ImageFormat {
     #[sea_orm(string_value = "png")]
     #[strum(to_string = "png")]
     Png,
     #[sea_orm(string_value = "jpg")]
     #[strum(to_string = "jpg")]
+    #[default]
     Jpeg,
     #[sea_orm(string_value = "zip")]
     #[strum(to_string = "zip")]
     Zip,
-}
-impl Default for ImageFormat {
-    fn default() -> Self {
-        ImageFormat::Jpeg
-    }
 }
 
 #[derive(
@@ -151,10 +142,12 @@ impl Default for ImageFormat {
     Eq,
 )]
 #[sea_orm(rs_type = "String", db_type = "Enum", enum_name = "language")]
+#[derive(Default)]
 pub enum Language {
     #[sea_orm(string_value = "English")]
     #[strum(to_string = "en-US")]
     #[serde(rename = "en-US")]
+    #[default]
     English,
     #[sea_orm(string_value = "Spanish")]
     #[strum(to_string = "es-ES")]
@@ -172,11 +165,6 @@ pub enum Language {
     #[strum(to_string = "nl-NL")]
     #[serde(rename = "nl-NL")]
     Dutch,
-}
-impl Default for Language {
-    fn default() -> Self {
-        Language::English
-    }
 }
 
 #[derive(
@@ -196,8 +184,10 @@ pub enum Notification {
     Debug, Clone, Copy, PartialEq, Eq, EnumIter, Serialize, Deserialize, Display, DeriveActiveEnum,
 )]
 #[sea_orm(rs_type = "String", db_type = "Enum", enum_name = "eye_color")]
+#[derive(Default)]
 pub enum EyeColor {
     #[sea_orm(string_value = "Brown")]
+    #[default]
     Brown,
     #[sea_orm(string_value = "Blue")]
     Blue,
@@ -209,11 +199,6 @@ pub enum EyeColor {
     Hazel,
     #[sea_orm(string_value = "Red")]
     Red,
-}
-impl Default for EyeColor {
-    fn default() -> Self {
-        EyeColor::Brown
-    }
 }
 
 #[derive(
@@ -231,8 +216,10 @@ impl Default for EyeColor {
     Ord,
 )]
 #[sea_orm(rs_type = "String", db_type = "Enum", enum_name = "ethnicity")]
+#[derive(Default)]
 pub enum Ethnicity {
     #[sea_orm(string_value = "White")]
+    #[default]
     White,
     #[sea_orm(string_value = "Black")]
     Black,
@@ -254,11 +241,6 @@ pub enum Ethnicity {
     #[serde(rename = "Middle Eastern")]
     #[strum(to_string = "Middle Eastern")]
     MiddleEastern,
-}
-impl Default for Ethnicity {
-    fn default() -> Self {
-        Ethnicity::White
-    }
 }
 
 #[derive(
@@ -297,20 +279,17 @@ pub enum Emotion {
     Clone, Copy, Debug, Serialize, Deserialize, EnumIter, Display, DeriveActiveEnum, PartialEq, Eq,
 )]
 #[sea_orm(rs_type = "String", db_type = "Enum", enum_name = "based_on")]
+#[derive(Default)]
 pub enum BasedOn {
     #[sea_orm(string_value = "RealPerson")]
     #[serde(rename = "Based on a real person")]
     #[strum(to_string = "Based on a real person")]
+    #[default]
     RealPerson,
     #[sea_orm(string_value = "CreateInfluencerAI")]
     #[serde(rename = "Create a new AI influencer")]
     #[strum(to_string = "Create a new AI influencer")]
     CreateInfluencerAI,
-}
-impl Default for BasedOn {
-    fn default() -> Self {
-        BasedOn::RealPerson
-    }
 }
 
 #[derive(
@@ -327,10 +306,12 @@ impl Default for BasedOn {
     DeriveActiveEnum,
 )]
 #[sea_orm(rs_type = "String", db_type = "Enum", enum_name = "image_size")]
+#[derive(Default)]
 pub enum ImageSize {
     #[strum(to_string = "512x512 (Square)")]
     #[sea_orm(string_value = "Square")]
     #[serde(rename = "square")]
+    #[default]
     Square,
     #[strum(to_string = "1024x1024 (Square HD)")]
     #[sea_orm(string_value = "SquareHD")]
@@ -353,30 +334,22 @@ pub enum ImageSize {
     #[serde(rename = "landscape_16_9")]
     Landscape169,
 }
-impl Default for ImageSize {
-    fn default() -> Self {
-        Self::Square
-    }
-}
 
 #[derive(Debug, Clone, PartialEq, Eq, EnumIter, DeriveActiveEnum, Serialize, Deserialize)]
 #[sea_orm(rs_type = "String", db_type = "Enum", enum_name = "theme_preference")]
 #[serde(rename_all = "lowercase")]
+#[derive(Default)]
 pub enum ThemePreference {
     #[sea_orm(string_value = "Light")]
     #[strum(to_string = "light")]
     Light,
     #[sea_orm(string_value = "Dark")]
     #[strum(to_string = "dark")]
+    #[default]
     Dark,
     #[sea_orm(string_value = "System")]
     #[strum(to_string = "system")]
     System,
-}
-impl Default for ThemePreference {
-    fn default() -> Self {
-        ThemePreference::Dark
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, EnumIter, DeriveActiveEnum, Serialize, Deserialize)]
@@ -401,10 +374,13 @@ pub enum CheckOutStatus {
     Processing,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Display, Serialize, Deserialize, PartialOrd, Ord)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, Display, Serialize, Deserialize, PartialOrd, Ord, Default,
+)]
 pub enum Currency {
     #[strum(to_string = "$")]
     #[serde(rename = "$")]
+    #[default]
     USA,
     #[strum(to_string = "€")]
     #[serde(rename = "€")]
@@ -413,18 +389,15 @@ pub enum Currency {
     #[serde(rename = "£")]
     GBP,
 }
-impl Default for Currency {
-    fn default() -> Self {
-        Currency::USA
-    }
-}
 
 #[derive(Debug, Clone, PartialEq, Eq, EnumIter, DeriveActiveEnum, Serialize, Deserialize)]
 #[sea_orm(rs_type = "String", db_type = "Enum", enum_name = "account")]
 #[serde(rename_all = "lowercase")]
+#[derive(Default)]
 pub enum Account {
     #[sea_orm(string_value = "Website")]
     #[strum(to_string = "website")]
+    #[default]
     Website,
     #[sea_orm(string_value = "Google")]
     #[strum(to_string = "google")]
@@ -433,24 +406,16 @@ pub enum Account {
     #[strum(to_string = "github")]
     Github,
 }
-impl Default for Account {
-    fn default() -> Self {
-        Account::Website
-    }
-}
 
 #[derive(Debug, Clone, PartialEq, Eq, EnumIter, DeriveActiveEnum, Serialize, Deserialize)]
 #[sea_orm(rs_type = "String", db_type = "Enum", enum_name = "role")]
+#[derive(Default)]
 pub enum Role {
     #[sea_orm(string_value = "Admin")]
     Admin,
     #[sea_orm(string_value = "User")]
+    #[default]
     User,
-}
-impl Default for Role {
-    fn default() -> Self {
-        Role::User
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, EnumIter, DeriveActiveEnum, Serialize, Deserialize)]

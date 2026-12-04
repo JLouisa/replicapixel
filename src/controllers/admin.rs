@@ -107,7 +107,7 @@ pub async fn upsert_pack_translate(
         return Ok(Redirect::to("/login").into_response());
     }
     dbg!(&form);
-    let language = form.language.clone();
+    let language = form.language;
     form.upsert(&ctx.db).await?;
     let pack = load_pack_one_by_id(&ctx.db, &form.pack_id).await?;
     let admin_routes = AdminRoutes::init();
@@ -138,7 +138,7 @@ pub async fn edit_pack(
         return Ok(Redirect::to("/login").into_response());
     }
     dbg!(&form);
-    form.pid = pack_pid.clone();
+    form.pid = pack_pid;
     form.sanitize_title_url_in_place();
     let _ = pack.update_pack_admin(&form, &ctx.db).await?;
     let packs = load_packs(&ctx.db).await?;

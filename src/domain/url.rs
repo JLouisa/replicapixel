@@ -39,13 +39,13 @@ impl Url {
             Ok(Self(url.to_owned()))
         }
     }
-    pub fn validate_many(urls: &Vec<String>) -> Result<Vec<Self>, UrlError> {
+    pub fn validate_many(urls: &[String]) -> Result<Vec<Self>, UrlError> {
         urls.iter()
             .map(|url| Self::validate(url))
             .collect::<Result<Vec<Self>, UrlError>>()
     }
 
-    pub fn many_to_string(urls: &Vec<Url>) -> Vec<String> {
+    pub fn many_to_string(urls: &[Url]) -> Vec<String> {
         urls.iter().map(|url| url.as_ref().to_owned()).collect()
     }
 }

@@ -136,6 +136,7 @@ impl From<PlanDomain> for PricingView {
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Default)]
 pub struct PricingViewList(Vec<PricingView>);
 impl From<PlanModelList> for PricingViewList {
     fn from(mut list: PlanModelList) -> PricingViewList {
@@ -150,11 +151,6 @@ impl From<PlanDomainList> for PricingViewList {
     }
 }
 
-impl Default for PricingViewList {
-    fn default() -> Self {
-        Self(vec![])
-    }
-}
 impl PricingView {
 
 }

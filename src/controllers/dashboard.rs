@@ -226,8 +226,8 @@ pub fn routes() -> Routes {
         );
 
     if cfg!(debug_assertions) {
-        pub const DASHBOARD_TEST: &'static str = "/test";
-        pub const DASHBOARD_TEST_CLEAR: &'static str = "/test/clear";
+        pub const DASHBOARD_TEST: &str = "/test";
+        pub const DASHBOARD_TEST_CLEAR: &str = "/test/clear";
         routes = routes
             .add(DASHBOARD_TEST, post(dashboard_test))
             .add(DASHBOARD_TEST_CLEAR, get(dashboard_test_clear));
@@ -257,11 +257,11 @@ async fn load_packs_translated(
 }
 
 async fn load_features(db: &DatabaseConnection) -> Result<FeatureRequestModelList> {
-    let list = FeatureRequestModel::load_top_10(&db).await?;
+    let list = FeatureRequestModel::load_top_10(db).await?;
     Ok(list)
 }
 async fn load_votes(db: &DatabaseConnection, user_id: i32) -> Result<FeatureVoteModelList> {
-    let list = FeatureVoteModel::load_all_votes(&db, user_id).await?;
+    let list = FeatureVoteModel::load_all_votes(db, user_id).await?;
     Ok(list)
 }
 pub async fn is_oauth(db: &DatabaseConnection, user_id: i32) -> Result<bool> {
@@ -292,14 +292,12 @@ pub async fn dashboard_test(Json(params): Json<RegisterParams>) -> Result<impl I
 #[debug_handler]
 pub async fn dashboard_test_clear(State(ctx): State<AppContext>) -> Result<impl IntoResponse> {
     match ctx.cache.clear().await {
-        Ok(_) => {
-            return Ok((StatusCode::OK).into_response());
-        }
+        Ok(_) => Ok((StatusCode::OK).into_response()),
         Err(e) => {
             println!("Error: {}", e);
-            return Ok((StatusCode::INTERNAL_SERVER_ERROR).into_response());
+            Ok((StatusCode::INTERNAL_SERVER_ERROR).into_response())
         }
-    };
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq, Eq)]
@@ -626,7 +624,6 @@ pub async fn packs_dashboard(
         Ok(images) => images.packs().clone(),
         Err(_) => load_packs_translated(&ctx.db, &lang).await?.into(),
     };
-    let packs = packs.into();
     let website_options: WebsiteOptions = WebsiteOptions::new()
         .website(&website)
         .language(&lang)
@@ -654,7 +651,6 @@ pub async fn packs_partial_dashboard(
         Ok(images) => images.packs().clone(),
         Err(_) => load_packs_translated(&ctx.db, &lang).await?.into(),
     };
-    let packs = packs.into();
     let website_options: WebsiteOptions = WebsiteOptions::new()
         .website(&website)
         .language(&lang)

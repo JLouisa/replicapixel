@@ -63,7 +63,7 @@ impl VideoGenerationTrait for VideoGenRequestParams {
         self.duration.to_int() * VIDEO_COST_PER_SECOND
     }
     fn formatted_prompt(&self) -> UserPrompt {
-        UserPrompt::new(String::from(self.prompt.to_owned()))
+        UserPrompt::new(self.prompt.to_owned())
     }
     fn aspect_ratio(&self) -> AspectRatio {
         self.aspect_ratio.to_owned()
@@ -112,7 +112,7 @@ impl Model {
     ) -> Option<String> {
         match driver.get::<String>(&self.redis_key()).await {
             Ok(Some(url)) => Some(url),
-            Ok(None) => match aws.get_video_pre(&self).await {
+            Ok(None) => match aws.get_video_pre(self).await {
                 Ok(url) => {
                     let url_str = url.to_string();
                     if let Err(err) = driver
@@ -141,7 +141,7 @@ impl Model {
     ) -> Option<String> {
         match driver.get::<String>(&self.redis_key()).await {
             Ok(Some(url)) => Some(url),
-            Ok(None) => match aws.get_video_pre(&self).await {
+            Ok(None) => match aws.get_video_pre(self).await {
                 Ok(url) => {
                     let url_str = url.to_string();
                     if let Err(err) = driver
@@ -180,7 +180,7 @@ impl Model {
         };
         let mut list: Vec<Option<String>> = Vec::with_capacity(2);
         if redis_result[0].is_none() {
-            match aws.get_video_pre(&self).await {
+            match aws.get_video_pre(self).await {
                 Ok(url) => {
                     let url_str = url.to_string();
                     if let Err(err) = driver
@@ -201,7 +201,7 @@ impl Model {
         }
 
         if redis_result[1].is_none() {
-            match aws.get_thumbnail_pre(&self).await {
+            match aws.get_thumbnail_pre(self).await {
                 Ok(url) => {
                     let url_str = url.to_string();
                     if let Err(err) = driver
@@ -258,6 +258,9 @@ impl VideoModelList {
     }
     pub fn len(&self) -> usize {
         self.0.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
     }
     pub async fn into_view(self, driver: &RedisCacheDriver, aws: &AwsS3) -> VideoViewList {
         if self.as_ref().is_empty() {
@@ -471,7 +474,7 @@ impl VideoNew {
         response: &QueueResponse,
     ) -> ModelResult<Model> {
         let item = ActiveModel {
-            pid: ActiveValue::Set(self.pid.clone()),
+            pid: ActiveValue::Set(self.pid),
             user_id: ActiveValue::Set(self.user_id),
             title: ActiveValue::Set(self.title.clone()),
             user_prompt: ActiveValue::Set(self.user_prompt.into_inner()),
@@ -590,7 +593,7 @@ impl Model {
         // Fetch the anchor item first (optional, if needed)
         let anchor_item = Entity::find()
             .filter(videos::Column::UserId.eq(user_id))
-            .filter(videos::Column::Pid.eq(anchor_item_pid.clone()))
+            .filter(videos::Column::Pid.eq(*anchor_item_pid))
             .one(db)
             .await?;
 
@@ -615,9 +618,9 @@ impl Model {
 impl ActiveModel {
     pub async fn save(db: &DatabaseConnection, item: &Model) -> ModelResult<Self> {
         let item = ActiveModel {
-            pid: ActiveValue::set(item.pid.clone()),
+            pid: ActiveValue::set(item.pid),
             title: ActiveValue::set(item.title.clone()),
-            user_id: ActiveValue::set(item.user_id.clone()),
+            user_id: ActiveValue::set(item.user_id),
             user_prompt: ActiveValue::set(item.user_prompt.clone()),
             sys_prompt: ActiveValue::set(item.sys_prompt.clone()),
             negative_prompt: ActiveValue::set(item.negative_prompt.clone()),

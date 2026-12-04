@@ -119,12 +119,8 @@ impl StripeClient {
                 let stripe_customer = self
                     .create_customer(&options.user.name, &options.user.email, &options.user.pid)
                     .await?;
-                Self::save_stripe_customer_id_to_db(
-                    &options.user,
-                    stripe_customer.id.as_str(),
-                    txn,
-                )
-                .await?;
+                Self::save_stripe_customer_id_to_db(options.user, stripe_customer.id.as_str(), txn)
+                    .await?;
                 stripe_customer.id
             }
         };
@@ -186,8 +182,8 @@ impl StripeClient {
         let customer = Customer::create(
             &self.client,
             CreateCustomer {
-                name: Some(&name),
-                email: Some(&email),
+                name: Some(name),
+                email: Some(email),
                 description: None,
                 metadata: Some(meta),
                 ..Default::default()

@@ -165,9 +165,9 @@ impl HxRedirect {
             PaymentRoutes::BASE,
             PaymentRoutes::API_STRIPE_PREPARE,
             user.pid,
-            plan.plan_name.to_string()
+            plan.plan_name
         );
-        Self(String::from(link))
+        Self(link)
     }
 }
 impl IntoResponse for HxRedirect {
@@ -226,21 +226,21 @@ impl AuthError {
         Self {
             register_name: error.get("name").and_then(|kind| match kind {
                 ValidationErrorsKind::Field(vec) => vec
-                    .get(0)
+                    .first()
                     .and_then(|f| f.message.as_ref())
                     .map(|m| m.to_string()),
                 _ => None,
             }),
             register_email: error.get("email").and_then(|kind| match kind {
                 ValidationErrorsKind::Field(vec) => vec
-                    .get(0)
+                    .first()
                     .and_then(|f| f.message.as_ref())
                     .map(|m| m.to_string()),
                 _ => None,
             }),
             register_password: error.get("password").and_then(|kind| match kind {
                 ValidationErrorsKind::Field(vec) => vec
-                    .get(0)
+                    .first()
                     .and_then(|f| f.message.as_ref())
                     .map(|m| m.to_string()),
                 _ => None,
@@ -258,7 +258,7 @@ impl AuthError {
 }
 
 async fn load_plan_by_plan_name(db: &DatabaseConnection, name: &PlanNames) -> Result<PlanModel> {
-    let item = PlanModel::find_by_name(db, &name).await?;
+    let item = PlanModel::find_by_name(db, name).await?;
     Ok(item)
 }
 
@@ -330,7 +330,7 @@ async fn set_language(
         Ok(auth) => {
             let user_pid = UserPid::new(&auth.claims.pid);
             let (_, settings) = load_user_and_settings(&ctx.db, &user_pid).await?;
-            let _ = set_user_settings(&ctx.db, &cache, &user_pid, &settings, &payload.lang).await?;
+            set_user_settings(&ctx.db, &cache, &user_pid, &settings, &payload.lang).await?;
             settings.language
         }
         Err(_) => payload.lang,
@@ -383,7 +383,7 @@ pub async fn auth_stripe_register_handler(
             let error_msg = AuthError::default();
 
             match err {
-                ModelError::EntityAlreadyExists { .. } => {
+                ModelError::EntityAlreadyExists => {
                     let error_msg=  error_msg.register_email(
                         "This email address is already associated with an account. Please use a different email or log in to your existing account.")
                     ;
@@ -530,7 +530,7 @@ async fn register(
             let error_msg = AuthError::default();
 
             match err {
-                ModelError::EntityAlreadyExists { .. } => {
+                ModelError::EntityAlreadyExists => {
                     let error_msg=  error_msg.register_email(
                         "This email address is already associated with an account. Please use a different email or log in to your existing account.")
                     ;
@@ -741,7 +741,7 @@ async fn api_login(
         );
     }
 
-    let user_pid = UserPid::new(&user.pid.to_string());
+    let user_pid = UserPid::new(user.pid.to_string());
     let (user, user_credits, training_models) =
         load_user_credit_training(&ctx.db, &user_pid).await?;
     let settings = get_user_settings(&ctx.db, &cache, &user_pid).await?;
@@ -904,8 +904,8 @@ pub async fn partial_login(
     State(ctx): State<AppContext>,
     LangEngine(lang): LangEngine,
 ) -> Result<impl IntoResponse> {
-    let view_response = if auth.is_ok() {
-        let user_pid = UserPid::new(&auth.unwrap().claims.pid);
+    let view_response = if let Ok(jwt) = auth {
+        let user_pid = UserPid::new(&jwt.claims.pid);
         let (user, user_credits, training_models) =
             match load_user_credit_training(&ctx.db, &user_pid).await {
                 Ok((user, user_credits, training_models)) => (user, user_credits, training_models),

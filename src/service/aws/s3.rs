@@ -15,9 +15,9 @@ use tokio::join;
 use uuid::Uuid;
 
 use crate::domain::url::Url;
-use crate::models::VideoModel;
 use crate::models::_entities::sea_orm_active_enums::ImageFormat;
 use crate::models::training_models::TrainingFormParam;
+use crate::models::VideoModel;
 use crate::views::images::ImageView;
 use crate::views::videos::VideoView;
 
@@ -123,7 +123,7 @@ impl From<&TrainingFormParam> for PresignedUrlRequest {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 pub struct S3Key(String);
 impl S3Key {
     pub fn new<K: Into<String>>(key: K) -> Self {
@@ -136,11 +136,6 @@ impl S3Key {
 impl AsRef<str> for S3Key {
     fn as_ref(&self) -> &str {
         &self.0
-    }
-}
-impl Default for S3Key {
-    fn default() -> Self {
-        Self(String::new())
     }
 }
 
@@ -219,7 +214,7 @@ impl AwsS3 {
     }
     pub async fn auto_upload_presigned_url(&self, key: &S3Key) -> Result<Url, AwsError> {
         let time = Some(300);
-        let pre_url = self.generate_save_presigned_url(&key, time).await?;
+        let pre_url = self.generate_save_presigned_url(key, time).await?;
         Ok(pre_url)
     }
     pub async fn video_save_pre_url(&self, video: VideoModel) -> VideoView {
@@ -381,10 +376,10 @@ impl AwsS3 {
     ) -> S3Key {
         let key = format!(
             "{}/{}/{}.{}",
-            id.to_string(),
+            id,
             folder.get_folder_str(),
-            item_name.to_string(),
-            file_format.to_string()
+            item_name,
+            file_format
         );
         S3Key::new(key)
     }
@@ -404,9 +399,9 @@ impl AwsS3 {
     pub fn create_s3_key_base(id: &Uuid, image_name: &Uuid, folder: &S3Folders) -> S3Key {
         let key = format!(
             "{}/{}/{}{}",
-            id.to_string(),
+            id,
             folder.get_folder_str(),
-            image_name.to_string(),
+            image_name,
             folder.get_file_type(),
         );
         S3Key::new(key)

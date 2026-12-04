@@ -99,7 +99,7 @@ impl MailerOptions {
     }
     pub fn language(self, language: &Language) -> Self {
         Self {
-            language: language.clone(),
+            language: *language,
             ..self
         }
     }

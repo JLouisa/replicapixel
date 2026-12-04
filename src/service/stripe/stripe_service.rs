@@ -53,10 +53,10 @@ async fn create_hse(id: &str, db: &impl ConnectionTrait) -> Result<StripeEventAc
     Ok(item)
 }
 async fn load_plan_pid(db: &impl ConnectionTrait, pid: &Uuid) -> Result<PlanModel> {
-    let item = PlanModel::find_by_pid(db, &pid).await?;
+    let item = PlanModel::find_by_pid(db, pid).await?;
     Ok(item)
 }
-async fn load_plan_name(db: &impl ConnectionTrait, name: &String) -> Result<PlanModel> {
+async fn load_plan_name(db: &impl ConnectionTrait, name: &str) -> Result<PlanModel> {
     let cap_name = capitalize_first_letter(name);
     let item = PlanModel::find_by_name_string(db, &cap_name).await?;
     Ok(item)
@@ -65,7 +65,7 @@ async fn save_txn(
     db: &impl ConnectionTrait,
     transaction: &TransactionDomain,
 ) -> Result<TransactionModel> {
-    let item = TransactionActiveModel::save(db, &transaction).await?;
+    let item = TransactionActiveModel::save(db, transaction).await?;
     Ok(item)
 }
 
@@ -95,7 +95,7 @@ async fn extract_and_process_metadata(
         let plan_pid_uuid = Uuid::parse_str(plan_pid_str)?;
         load_plan_pid(db_txn, &plan_pid_uuid).await?
     } else if let Some(plan_name_str) = metadata.get("plan") {
-        load_plan_name(db_txn, &plan_name_str).await?
+        load_plan_name(db_txn, plan_name_str).await?
     } else {
         tracing::error!(
             "Webhook {}: Missing both plan_pid and plan in metadata",
@@ -144,10 +144,10 @@ impl StripeWebhookService {
                             let amount = session.amount_total.ok_or_else(|| {
                                 let msg = format!(
                                     "Webhook {}: Missing amount_total for Paid session!",
-                                    &session.id
+                                    session.id
                                 );
                                 tracing::error!(msg);
-                                loco_rs::Error::BadRequest(msg.into())
+                                loco_rs::Error::BadRequest(msg)
                             })?;
 
                             let transaction = TransactionDomain::new(
@@ -174,7 +174,7 @@ impl StripeWebhookService {
                             .await?;
 
                             // --- Create Handled Stripe Event (for Idempotency) ---
-                            create_hse(&session_id.to_string(), &db_txn).await?;
+                            create_hse(session_id.as_ref(), &db_txn).await?;
 
                             // --- Commit Database Transaction ---
                             db_txn.commit().await?;
@@ -229,7 +229,7 @@ impl StripeWebhookService {
             }
         }
 
-        return Ok(None);
+        Ok(None)
     }
 }
 

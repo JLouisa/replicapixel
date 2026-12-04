@@ -36,7 +36,7 @@ pub struct FeatureParams {
 }
 impl FeatureParams {
     pub fn update(&self, item: &mut ActiveModel) {
-        item.user_id = Set(self.user_id.clone());
+        item.user_id = Set(self.user_id);
         item.title = Set(self.title.clone());
         item.description = Set(self.description.clone());
     }

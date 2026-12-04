@@ -50,6 +50,12 @@ pub struct StripeOptionsBuilder<'a, U = Missing, P = Missing, M = Missing> {
     _provided_metadata: PhantomData<M>,
 }
 
+impl<'a> Default for StripeOptionsBuilder<'a, Missing, Missing, Missing> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl<'a> StripeOptionsBuilder<'a, Missing, Missing, Missing> {
     pub fn new() -> Self {
         Self {

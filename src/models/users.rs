@@ -637,9 +637,9 @@ impl Model {
         let condition = Condition::all().add(users::Column::Email.eq(&params.email));
         let user_find = users::Entity::find().filter(condition).one(&txn).await?;
 
-        if user_find.is_some() {
+        if let Some(user) = user_find {
             txn.commit().await?;
-            return Ok(user_find.unwrap());
+            return Ok(user);
         }
 
         let password_hash =
@@ -683,7 +683,7 @@ impl Model {
             enable_notification_email: ActiveValue::set(params.email_notifications),
             enable_marketing_email: ActiveValue::set(params.marketing),
             theme: ActiveValue::set(params.theme_preference.clone()),
-            language: ActiveValue::set(params.language.clone()),
+            language: ActiveValue::set(params.language),
             ..Default::default()
         }
         .insert(&txn)
@@ -753,7 +753,7 @@ impl Model {
             enable_notification_email: ActiveValue::set(params.email_notifications),
             enable_marketing_email: ActiveValue::set(params.marketing),
             theme: ActiveValue::set(params.theme_preference.clone()),
-            language: ActiveValue::set(params.language.clone()),
+            language: ActiveValue::set(params.language),
             ..Default::default()
         }
         .insert(&txn)

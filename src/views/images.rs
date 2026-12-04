@@ -175,7 +175,7 @@ impl ImageView {
         let s3_key = S3Key::new(self.image_s3_key.clone());
 
         // --- Refined Cache Get Logic ---
-        match cache.get_s3_pre_url(&self).await {
+        match cache.get_s3_pre_url(self).await {
             Ok(pre_url) => {
                 self.s3_pre_url = Some(pre_url);
             }
@@ -187,7 +187,7 @@ impl ImageView {
                         self.s3_pre_url = Some(url_str.clone());
 
                         // Attempt to cache the newly generated URL
-                        match cache.set_s3_pre_url(&self).await {
+                        match cache.set_s3_pre_url(self).await {
                             Ok(_) => {}
                             Err(cache_set_err) => {
                                 tracing::error!(

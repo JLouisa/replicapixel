@@ -87,7 +87,7 @@ pub fn routes() -> Routes {
         .add(routes::Pack::API_INFINITE_ID, get(pack_infinite_handler));
 
     if cfg!(debug_assertions) {
-        pub const TEST_NEW_PROMPT: &'static str = "/api/pack/test/new/prompt/{theme}";
+        pub const TEST_NEW_PROMPT: &str = "/api/pack/test/new/prompt/{theme}";
         routes = routes.add(TEST_NEW_PROMPT, get(test_new_prompt));
     }
     routes
@@ -244,7 +244,7 @@ pub async fn show_pack(
         .as_ref()
         .iter()
         .find(|p| p.title_url == title_url)
-        .or_else(|| None);
+        .or(None);
 
     let pack = match pack {
         Some(p) => p.clone(),
@@ -299,7 +299,7 @@ pub async fn show_pack_partial(
         .as_ref()
         .iter()
         .find(|p| p.title_url == title_url)
-        .or_else(|| None);
+        .or(None);
 
     let pack = match pack {
         Some(p) => p.clone(),

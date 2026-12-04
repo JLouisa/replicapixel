@@ -67,25 +67,25 @@ pub struct ImageNew {
 }
 impl ImageNew {
     pub fn update(&self, item: &mut ActiveModel) {
-        item.pid = Set(self.pid.clone());
-        item.user_id = Set(self.user_id.clone());
-        item.training_model_id = Set(self.training_model_id.clone());
+        item.pid = Set(self.pid);
+        item.user_id = Set(self.user_id);
+        item.training_model_id = Set(self.training_model_id);
         item.user_prompt = Set(self.user_prompt.as_ref().to_owned());
         item.sys_prompt = Set(self.sys_prompt.as_ref().to_owned());
         item.alt = Set(self.alt.as_ref().to_owned());
-        item.pack_id = Set(self.pack_id.clone());
+        item.pack_id = Set(self.pack_id);
         item.image_cost = Set(self.image_cost);
-        item.num_inference_steps = Set(self.num_inference_steps.clone());
-        item.content_type = Set(self.content_type.clone());
+        item.num_inference_steps = Set(self.num_inference_steps);
+        item.content_type = Set(self.content_type);
         item.status = Set(self.status);
         item.image_size = Set(self.image_size);
         item.fal_ai_request_id = Set(self.fal_ai_request_id.clone());
-        item.width = Set(self.width.clone());
-        item.height = Set(self.height.clone());
+        item.width = Set(self.width);
+        item.height = Set(self.height);
         item.image_url_fal = Set(self.image_url_fal.clone());
         item.image_s3_key = Set(self.image_s3_key.as_ref().to_string());
         item.is_favorite = Set(self.is_favorite);
-        item.deleted_at = Set(self.deleted_at.clone());
+        item.deleted_at = Set(self.deleted_at);
     }
 }
 
@@ -163,7 +163,7 @@ impl UserPrompt {
             },
             training_model.eye_color,
             training_model.age,
-            training_model.based_on.to_string()
+            training_model.based_on
         );
         SysPrompt(sys_prompt)
     }
@@ -240,21 +240,21 @@ impl ImagesModelList {
 impl ActiveModel {
     pub async fn save(db: &DatabaseConnection, img: &ImageModel) -> ModelResult<Self> {
         let item = ActiveModel {
-            pid: ActiveValue::set(img.pid.clone()),
-            user_id: ActiveValue::set(img.user_id.clone()),
-            training_model_id: ActiveValue::set(img.training_model_id.clone()),
-            pack_id: ActiveValue::set(img.pack_id.clone()),
+            pid: ActiveValue::set(img.pid),
+            user_id: ActiveValue::set(img.user_id),
+            training_model_id: ActiveValue::set(img.training_model_id),
+            pack_id: ActiveValue::set(img.pack_id),
             user_prompt: ActiveValue::set(img.user_prompt.clone()),
             sys_prompt: ActiveValue::set(img.sys_prompt.clone()),
             alt: ActiveValue::set(img.alt.clone()),
-            image_cost: ActiveValue::set(img.image_cost.clone()),
-            num_inference_steps: ActiveValue::set(img.num_inference_steps.clone()),
+            image_cost: ActiveValue::set(img.image_cost),
+            num_inference_steps: ActiveValue::set(img.num_inference_steps),
             content_type: ActiveValue::set(img.content_type),
             status: ActiveValue::set(img.status),
             image_size: ActiveValue::set(img.image_size),
             fal_ai_request_id: ActiveValue::set(img.fal_ai_request_id.clone()),
-            width: ActiveValue::set(img.width.clone()),
-            height: ActiveValue::set(img.height.clone()),
+            width: ActiveValue::set(img.width),
+            height: ActiveValue::set(img.height),
             image_url_fal: ActiveValue::set(img.image_url_fal.clone()),
             image_s3_key: ActiveValue::set(img.image_s3_key.clone()),
             is_favorite: ActiveValue::set(img.is_favorite),
@@ -279,7 +279,7 @@ impl Model {
         // Fetch the anchor image first (optional, if needed)
         let anchor_image = Entity::find()
             .filter(images::Column::UserId.eq(user_id))
-            .filter(images::Column::Pid.eq(anchor_image_pid.clone()))
+            .filter(images::Column::Pid.eq(*anchor_image_pid))
             .one(db)
             .await?;
 
@@ -313,7 +313,7 @@ impl Model {
         let user = Entity::find()
             .filter(
                 model::query::condition()
-                    .eq(images::Column::Pid, pid.clone())
+                    .eq(images::Column::Pid, *pid)
                     .build(),
             )
             .one(db)
