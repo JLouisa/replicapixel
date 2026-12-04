@@ -1,6 +1,7 @@
 #![allow(clippy::missing_errors_doc)]
 #![allow(clippy::unnecessary_struct_initialization)]
 #![allow(clippy::unused_async)]
+use crate::domain::dal::load_user;
 use axum::{debug_handler, extract::Query, Extension};
 use axum::{http::StatusCode, response::IntoResponse, Json};
 use derive_more::Constructor;
@@ -329,10 +330,6 @@ async fn load_item_pid(ctx: &AppContext, id: Uuid) -> Result<ImageModel> {
 async fn load_credits(db: &DatabaseConnection, id: i32) -> Result<UserCreditModel> {
     let credits = UserCreditModel::find_by_user_id(db, id).await?;
     Ok(credits)
-}
-async fn load_user(db: &DatabaseConnection, pid: &UserPid) -> Result<UserModel> {
-    let item = UserModel::find_by_pid(db, &pid.as_ref().to_string()).await?;
-    Ok(item)
 }
 async fn load_images_inf(
     db: &DatabaseConnection,

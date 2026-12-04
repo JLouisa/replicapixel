@@ -1,9 +1,10 @@
 #![allow(clippy::missing_errors_doc)]
 #![allow(clippy::unnecessary_struct_initialization)]
 #![allow(clippy::unused_async)]
-use crate::controllers::auth::HxRedirect;
 use crate::controllers::dashboard::CurrentPage;
+use crate::domain::dal::load_user;
 use crate::domain::website::{Website, WebsiteOptions};
+use crate::middleware::auth_user::CurrentUser;
 use crate::middleware::client_ip::ClientIp;
 use crate::middleware::cookie::ExtractConsentState;
 use crate::middleware::i18nv2::LangEngine;
@@ -23,7 +24,7 @@ use crate::views::payment::PricingViewList;
 use crate::workers::meta_worker::MetaConversionApiWorker;
 use crate::workers::meta_worker::MetaConversionApiWorkerArgs;
 
-use axum::{debug_handler, Extension};
+use axum::{debug_handler, extract::MatchedPath, Extension};
 use axum::{http::StatusCode, response::IntoResponse};
 use axum_extra::{headers::UserAgent, TypedHeader};
 use loco_rs::prelude::*;
@@ -67,7 +68,7 @@ pub fn routes() -> Routes {
         .add(routes::Home::BASE, get(render_home))
         .add(routes::Home::ROBOT_TXT, get(robots_txt))
         .add(routes::Home::SITEMAP_XML, get(sitemap_xml))
-        .add(routes::Home::HOME_PARTIAL, get(render_home_partial))
+        .add(routes::Home::HOME_PARTIAL, get(render_home))
         .add(
             routes::Home::DASHBOARD_EXTEND,
             get(render_dashboard_extend_partial),
@@ -89,10 +90,6 @@ pub fn routes() -> Routes {
     routes
 }
 
-pub async fn load_user(db: &DatabaseConnection, user_pid: &UserPid) -> Result<UserModel> {
-    let item = UserModel::find_by_pid(db, user_pid.as_ref()).await?;
-    Ok(item)
-}
 async fn load_packs(db: &DatabaseConnection) -> Result<PackModelList> {
     let list = PackModel::find_all_packs(db).await?;
     Ok(PackModelList::new(list))
@@ -103,22 +100,11 @@ pub async fn load_packs_translated(
     cache: &RedisCacheDriver,
 ) -> Result<PackViewList> {
     let key = RedisKey::Packs(lang.to_owned());
-    let packs = match cache.get::<PackViewList>(&key).await {
-        Ok(Some(packs)) => packs,
-        Ok(None) => {
-            tracing::info!("Packs not found in cache, loading from DB.");
-            let list = PackModel::find_all_translated(db, lang).await?.into();
-            let _ = cache.set::<PackViewList>(&key, &list, None).await;
-            list
-        }
-        Err(err) => {
-            tracing::error!("Failed to read from cache: {}", err);
-            let list = PackModel::find_all_translated(db, lang).await?.into();
-            let _ = cache.set::<PackViewList>(&key, &list, None).await;
-            list
-        }
-    };
-    Ok(packs)
+    cache
+        .get_or_load(&key, None, || async {
+            Ok(PackModel::find_all_translated(db, lang).await?.into())
+        })
+        .await
 }
 pub async fn load_pricing_translated(
     db: &DatabaseConnection,
@@ -126,21 +112,11 @@ pub async fn load_pricing_translated(
     cache: &RedisCacheDriver,
 ) -> Result<PricingViewList> {
     let key = RedisKey::Pricing(lang.to_owned());
-    let pricing = match cache.get::<PricingViewList>(&key).await {
-        Ok(Some(pricing)) => pricing,
-        Ok(None) => {
-            let list = PlanModel::find_all_translated(db, lang).await?.into();
-            let _ = cache.set::<PricingViewList>(&key, &list, None).await;
-            list
-        }
-        Err(err) => {
-            tracing::error!("Failed to read from cache: {}", err);
-            let list = PlanModel::find_all_translated(db, lang).await?.into();
-            let _ = cache.set::<PricingViewList>(&key, &list, None).await;
-            list
-        }
-    };
-    Ok(pricing)
+    cache
+        .get_or_load(&key, None, || async {
+            Ok(PlanModel::find_all_translated(db, lang).await?.into())
+        })
+        .await
 }
 
 #[debug_handler]
@@ -281,8 +257,10 @@ pub async fn sitemap_xml(State(ctx): State<AppContext>) -> impl IntoResponse {
         .into_response()
 }
 
+/// The home page; at `HOME_PARTIAL`, only its content, for htmx.
 #[debug_handler]
 pub async fn render_home(
+    path: MatchedPath,
     auth: Result<auth::JWT>,
     ClientIp(client_ip): ClientIp,
     TypedHeader(user_agent): TypedHeader<UserAgent>,
@@ -337,82 +315,21 @@ pub async fn render_home(
         .is_home()
         .build();
 
-    views::home::home(v, &website_options)
-}
-
-#[debug_handler]
-pub async fn render_home_partial(
-    auth: Result<auth::JWT>,
-    ClientIp(client_ip): ClientIp,
-    TypedHeader(user_agent): TypedHeader<UserAgent>,
-    ExtractConsentState(cc_cookie): ExtractConsentState,
-    Extension(website): Extension<Website>,
-    Extension(cache): Extension<RedisCacheDriver>,
-    State(ctx): State<AppContext>,
-    ViewEngine(v): ViewEngine<TeraView>,
-    LangEngine(lang): LangEngine,
-) -> Result<impl IntoResponse> {
-    let user: Option<UserView> = match auth {
-        Ok(auth) => {
-            let user_pid = UserPid::new(&auth.claims.pid);
-            let user = match load_user(&ctx.db, &user_pid).await {
-                Ok(user) => Some(user.into()),
-                Err(_) => None,
-            };
-            user
-        }
-        Err(_) => None,
-    };
-    let images = load_cached_web(&ctx, &lang, &cache).await?;
-
-    if !cfg!(debug_assertions) {
-        if let Some(user_view) = &user {
-            if let Ok(user_model) = UserModel::find_by_pid_uuid(&ctx.db, user_view.pid).await {
-                let user_data = UserData::new(&user_model)
-                    .client_user_agent(&user_agent)
-                    .client_ip_address(&client_ip);
-
-                let meta = EventData::page_view().set_user_data(&user_data);
-                let args = MetaConversionApiWorkerArgs::new(
-                    meta,
-                    website.website_basic_info.meta_pixel.clone(),
-                );
-
-                if let Err(e) = MetaConversionApiWorker::perform_later(&ctx, args).await {
-                    tracing::warn!("⚠️ Failed to queue MetaConversionApiWorker: {e}");
-                }
-            }
-        }
-    }
-
-    let website_options = WebsiteOptions::new()
-        .website(&website)
-        .language(&lang)
-        .cc_cookie(&cc_cookie)
-        .set_user(user)
-        .packs(images.packs())
-        .web_gallery(&images.gallery)
-        .web_images(&images)
-        .is_home()
-        .build();
-
-    views::home::home_partial(v, &website_options)
+    Ok(if path.as_str() == routes::Home::HOME_PARTIAL {
+        views::home::home_partial(v, &website_options)?.into_response()
+    } else {
+        views::home::home(v, &website_options)?.into_response()
+    })
 }
 
 #[debug_handler]
 pub async fn render_dashboard_extend_partial(
-    auth: Result<auth::JWT>,
+    CurrentUser(user_pid): CurrentUser,
     State(ctx): State<AppContext>,
     Extension(website): Extension<Website>,
     ViewEngine(v): ViewEngine<TeraView>,
     LangEngine(lang): LangEngine,
 ) -> Result<impl IntoResponse> {
-    let user_pid = match auth {
-        Ok(auth) => UserPid::new(&auth.claims.pid),
-        Err(_) => {
-            return Ok(HxRedirect::login().into_response());
-        }
-    };
     let (user, user_credits, training_models) =
         load_user_credit_training(&ctx.db, &user_pid).await?;
 
@@ -429,19 +346,13 @@ pub async fn render_dashboard_extend_partial(
 }
 #[debug_handler]
 pub async fn render_dashboard_extend_packs_partial(
-    auth: Result<auth::JWT>,
+    CurrentUser(user_pid): CurrentUser,
     State(ctx): State<AppContext>,
     Extension(website): Extension<Website>,
     Extension(cache): Extension<RedisCacheDriver>,
     ViewEngine(v): ViewEngine<TeraView>,
     LangEngine(lang): LangEngine,
 ) -> Result<impl IntoResponse> {
-    let user_pid = match auth {
-        Ok(auth) => UserPid::new(&auth.claims.pid),
-        Err(_) => {
-            return Ok(HxRedirect::login().into_response());
-        }
-    };
     let (user, user_credits, training_models) =
         load_user_credit_training(&ctx.db, &user_pid).await?;
     let packs = match load_cached_web(&ctx, &lang, &cache).await {

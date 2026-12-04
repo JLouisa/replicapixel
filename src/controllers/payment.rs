@@ -1,6 +1,8 @@
 #![allow(clippy::missing_errors_doc)]
 #![allow(clippy::unnecessary_struct_initialization)]
 #![allow(clippy::unused_async)]
+use crate::domain::dal::load_user;
+use crate::middleware::auth_user::CurrentUser;
 use axum::{debug_handler, extract::Query, Extension};
 use axum_extra::{headers::UserAgent, TypedHeader};
 use derive_more::Constructor;
@@ -21,7 +23,6 @@ use crate::{
         PlanModel,
         _entities::sea_orm_active_enums::{CheckOutStatus, PlanNames},
         join::{user_credits_models::load_user_and_credits, user_order::load_user_and_order},
-        UserModel,
     },
     service::{
         meta::meta::{EventData, UserData},
@@ -133,10 +134,6 @@ pub fn routes() -> Routes {
 
 async fn load_plan(db: &DatabaseConnection, name: &PlanNames) -> Result<PlanModel> {
     let item = PlanModel::find_by_name(db, &name).await?;
-    Ok(item)
-}
-async fn load_user(db: &DatabaseConnection, user_pid: &UserPid) -> Result<UserModel> {
-    let item = UserModel::find_by_pid(db, user_pid.as_ref()).await?;
     Ok(item)
 }
 
@@ -275,6 +272,7 @@ pub async fn prepare_handler(
 
 #[debug_handler]
 pub async fn create_checkout_session(
+    CurrentUser(current): CurrentUser,
     ClientIp(client_ip): ClientIp,
     TypedHeader(user_agent): TypedHeader<UserAgent>,
     Path((pid, plan)): Path<(Uuid, PlanNames)>,
@@ -282,12 +280,12 @@ pub async fn create_checkout_session(
     State(ctx): State<AppContext>,
     Extension(website): Extension<Website>,
 ) -> Result<impl IntoResponse> {
-    let user_pid = UserPid::new(&pid.to_string());
-    let user = load_user(&ctx.db, &user_pid).await?;
-
-    if user.pid != pid {
+    // Only the logged-in user can start a checkout, for their own account.
+    // (Before, anyone with the link could, for any user.)
+    if *current.as_ref() != pid.to_string() {
         return Ok(HxRedirect::login().into_response());
     }
+    let user = load_user(&ctx.db, &current).await?;
 
     // Load plan, but give nicer error if not found
     let plan = load_plan(&ctx.db, &plan).await.map_err(|e| {

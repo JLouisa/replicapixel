@@ -1,6 +1,7 @@
 #![allow(clippy::missing_errors_doc)]
 #![allow(clippy::unnecessary_struct_initialization)]
 #![allow(clippy::unused_async)]
+use crate::domain::dal::load_user;
 use crate::{
     models::{
         _entities::sea_orm_active_enums::Role,
@@ -17,7 +18,7 @@ use axum::{debug_handler, response::Redirect};
 use loco_rs::prelude::*;
 use routes::AdminRoutes;
 
-use crate::models::{packs::PackModelList, users::UserPid, PackModel, UserModel};
+use crate::models::{packs::PackModelList, users::UserPid, PackModel};
 
 pub mod routes {
     use serde::{Deserialize, Serialize};
@@ -73,10 +74,6 @@ pub fn routes() -> Routes {
         .add(routes::Admin::ADMIN_PACK_ADD_IMG, post(admin_packs_img))
 }
 
-pub async fn load_user(db: &DatabaseConnection, user_pid: &UserPid) -> Result<UserModel> {
-    let item = UserModel::find_by_pid(db, user_pid.as_ref()).await?;
-    Ok(item)
-}
 async fn load_packs(db: &DatabaseConnection) -> Result<PackModelList> {
     let list = PackModel::find_all_packs(db).await?;
     Ok(PackModelList::new(list))

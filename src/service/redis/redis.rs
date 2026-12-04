@@ -221,6 +221,33 @@ impl RedisCacheDriver {
         let _: () = conn.set_ex(key.to_key(), item, time).await?;
         Ok(())
     }
+    /// The value cached at `key`, or else the one `load` gives, which is then
+    /// cached for `ttl_seconds` (default a day). Redis errors are logged and
+    /// the value loaded instead: the cache must not break the page.
+    pub async fn get_or_load<T, E, Fut>(
+        &self,
+        key: &RedisKey,
+        ttl_seconds: Option<u64>,
+        load: impl FnOnce() -> Fut,
+    ) -> Result<T, E>
+    where
+        T: Serialize + DeserializeOwned + Send + Sync,
+        Fut: std::future::Future<Output = Result<T, E>>,
+    {
+        match self.get::<T>(key).await {
+            Ok(Some(cached)) => return Ok(cached),
+            Ok(None) => {}
+            Err(err) => {
+                tracing::warn!(key = key.to_key(), error = %err, "could not read from Redis")
+            }
+        }
+        let value = load().await?;
+        if let Err(err) = self.set(key, &value, ttl_seconds).await {
+            tracing::warn!(key = key.to_key(), error = %err, "could not write to Redis");
+        }
+        Ok(value)
+    }
+
     pub async fn get<T: DeserializeOwned + Send>(
         &self,
         key: &RedisKey,

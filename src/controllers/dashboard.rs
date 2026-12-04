@@ -1,10 +1,11 @@
 #![allow(clippy::missing_errors_doc)]
 #![allow(clippy::unnecessary_struct_initialization)]
 #![allow(clippy::unused_async)]
-use crate::controllers::auth::HxRedirect;
 use crate::domain::dal::load_first_videos;
+use crate::domain::dal::load_user;
 use crate::domain::features::FeatureViewList;
 use crate::domain::website::{Website, WebsiteOptions};
+use crate::middleware::auth_user::CurrentUser;
 use crate::middleware::cookie::ExtractConsentState;
 use crate::middleware::i18nv2::LangEngine;
 use crate::models::_entities::sea_orm_active_enums::Language;
@@ -18,24 +19,21 @@ use crate::models::join::user_credits_models::{
 use crate::models::packs::PackTranslatedList;
 use crate::models::training_models::TrainingModelList;
 use crate::models::transactions::TransactionModelList;
-use crate::models::users::{RegisterParams, UserPid};
+use crate::models::users::RegisterParams;
 use crate::models::{
     FeatureRequestModel, FeatureVoteModel, ImageModel, OAuth2SessionModel, PackModel, PlanModel,
-    TrainingModelModel, TransactionModel, UserModel,
+    TrainingModelModel, TransactionModel,
 };
 use crate::service::aws::s3::AwsS3;
 use crate::service::redis::redis::{load_cached_web, RedisCacheDriver};
 use crate::views;
 use crate::views::dashboard::TransactionViewList;
 use crate::views::images::ImageViewList;
-use axum::response::Redirect;
 use axum::Extension;
 use axum::{debug_handler, extract::State, response::IntoResponse};
 use loco_rs::prelude::*;
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
-
-use crate::controllers::auth::routes as AuthRoutes;
 
 use std::collections::HashMap;
 use tokio::join;
@@ -237,10 +235,6 @@ pub fn routes() -> Routes {
     routes
 }
 
-async fn load_user(db: &DatabaseConnection, pid: &UserPid) -> Result<UserModel> {
-    let item = UserModel::find_by_pid(db, &pid.as_ref().to_string()).await?;
-    Ok(item)
-}
 pub async fn load_training_all_completed(ctx: &AppContext, id: i32) -> Result<TrainingModelList> {
     let list = TrainingModelModel::find_all_completed_by_user_id(&ctx.db, id).await?;
     Ok(TrainingModelList::new(list))
@@ -324,7 +318,7 @@ pub enum CurrentPage {
 
 #[debug_handler]
 pub async fn video_dashboard(
-    auth: Result<auth::JWT>,
+    CurrentUser(user_pid): CurrentUser,
     ExtractConsentState(cc_cookie): ExtractConsentState,
     State(ctx): State<AppContext>,
     Extension(s3_client): Extension<AwsS3>,
@@ -333,12 +327,6 @@ pub async fn video_dashboard(
     ViewEngine(view_engine): ViewEngine<TeraView>,
     LangEngine(lang): LangEngine,
 ) -> Result<impl IntoResponse> {
-    let user_pid = match auth {
-        Ok(auth) => UserPid::new(&auth.claims.pid),
-        Err(_) => {
-            return Ok(Redirect::to(AuthRoutes::Auth::LOGIN).into_response());
-        }
-    };
     let (user, user_credits) = load_user_and_credits(&ctx.db, &user_pid).await?;
     let (training_models_result, videos_result) = join!(
         load_training_all_completed(&ctx, user.id),
@@ -363,7 +351,7 @@ pub async fn video_dashboard(
 
 #[debug_handler]
 pub async fn video_partial_dashboard(
-    auth: Result<auth::JWT>,
+    CurrentUser(user_pid): CurrentUser,
     State(ctx): State<AppContext>,
     Extension(s3_client): Extension<AwsS3>,
     Extension(cache): Extension<RedisCacheDriver>,
@@ -371,12 +359,6 @@ pub async fn video_partial_dashboard(
     ViewEngine(view_engine): ViewEngine<TeraView>,
     LangEngine(lang): LangEngine,
 ) -> Result<impl IntoResponse> {
-    let user_pid = match auth {
-        Ok(auth) => UserPid::new(&auth.claims.pid),
-        Err(_) => {
-            return Ok(HxRedirect::login().into_response());
-        }
-    };
     let (user, user_credits) = load_user_and_credits(&ctx.db, &user_pid).await?;
     let (training_models_result, videos_result) = join!(
         load_training_all_completed(&ctx, user.id),
@@ -402,20 +384,13 @@ pub async fn video_partial_dashboard(
 
 #[debug_handler]
 pub async fn billing_dashboard_new(
-    auth: Result<auth::JWT>,
+    CurrentUser(user_pid): CurrentUser,
     State(ctx): State<AppContext>,
     Extension(website): Extension<Website>,
     ViewEngine(v): ViewEngine<TeraView>,
     ExtractConsentState(cc_cookie): ExtractConsentState,
     LangEngine(lang): LangEngine,
 ) -> Result<impl IntoResponse> {
-    let user_pid = match auth {
-        Ok(auth) => UserPid::new(&auth.claims.pid),
-        Err(_) => {
-            return Ok(Redirect::to(AuthRoutes::Auth::LOGIN).into_response());
-        }
-    };
-
     let (user, user_credits) = load_user_and_credits(&ctx.db, &user_pid).await?;
     let orders = load_transactions(&ctx.db, user.id).await?;
     let plans = load_plans(&ctx.db).await?;
@@ -435,19 +410,12 @@ pub async fn billing_dashboard_new(
 }
 #[debug_handler]
 pub async fn billing_partial_dashboard_new(
-    auth: Result<auth::JWT>,
+    CurrentUser(user_pid): CurrentUser,
     State(ctx): State<AppContext>,
     Extension(website): Extension<Website>,
     ViewEngine(v): ViewEngine<TeraView>,
     LangEngine(lang): LangEngine,
 ) -> Result<impl IntoResponse> {
-    let user_pid = match auth {
-        Ok(auth) => UserPid::new(&auth.claims.pid),
-        Err(_) => {
-            return Ok(HxRedirect::login().into_response());
-        }
-    };
-
     let user = load_user(&ctx.db, &user_pid).await?;
     let orders = load_transactions(&ctx.db, user.id).await?;
     let plans = load_plans(&ctx.db).await?;
@@ -465,20 +433,13 @@ pub async fn billing_partial_dashboard_new(
 
 #[debug_handler]
 pub async fn features_dashboard(
-    auth: Result<auth::JWT>,
+    CurrentUser(user_pid): CurrentUser,
     ExtractConsentState(cc_cookie): ExtractConsentState,
     Extension(website): Extension<Website>,
     State(ctx): State<AppContext>,
     ViewEngine(v): ViewEngine<TeraView>,
     LangEngine(lang): LangEngine,
 ) -> Result<impl IntoResponse> {
-    let user_pid = match auth {
-        Ok(auth) => UserPid::new(&auth.claims.pid),
-        Err(_) => {
-            return Ok(Redirect::to(AuthRoutes::Auth::LOGIN).into_response());
-        }
-    };
-
     let (user, user_credits) = load_user_and_credits(&ctx.db, &user_pid).await?;
     let features = load_features(&ctx.db).await?;
     let votes = load_votes(&ctx.db, user.id).await?;
@@ -498,18 +459,12 @@ pub async fn features_dashboard(
 }
 #[debug_handler]
 pub async fn features_partial_dashboard(
-    auth: Result<auth::JWT>,
+    CurrentUser(user_pid): CurrentUser,
     State(ctx): State<AppContext>,
     Extension(website): Extension<Website>,
     ViewEngine(v): ViewEngine<TeraView>,
     LangEngine(lang): LangEngine,
 ) -> Result<impl IntoResponse> {
-    let user_pid = match auth {
-        Ok(auth) => UserPid::new(&auth.claims.pid),
-        Err(_) => {
-            return Ok(HxRedirect::login().into_response());
-        }
-    };
     let user = load_user(&ctx.db, &user_pid).await?;
     let features = load_features(&ctx.db).await?;
     let votes = load_votes(&ctx.db, user.id).await?;
@@ -527,19 +482,13 @@ pub async fn features_partial_dashboard(
 
 #[debug_handler]
 pub async fn settings_dashboard(
-    auth: Result<auth::JWT>,
+    CurrentUser(user_pid): CurrentUser,
     ExtractConsentState(cc_cookie): ExtractConsentState,
     Extension(website): Extension<Website>,
     State(ctx): State<AppContext>,
     ViewEngine(v): ViewEngine<TeraView>,
     LangEngine(lang): LangEngine,
 ) -> Result<impl IntoResponse> {
-    let user_pid = match auth {
-        Ok(auth) => UserPid::new(&auth.claims.pid),
-        Err(_) => {
-            return Ok(Redirect::to(AuthRoutes::Auth::LOGIN).into_response());
-        }
-    };
     let (user, user_credits, user_settings) =
         load_user_credits_settings(&ctx.db, &user_pid).await?;
 
@@ -557,18 +506,12 @@ pub async fn settings_dashboard(
 }
 #[debug_handler]
 pub async fn settings_partial_dashboard(
-    auth: Result<auth::JWT>,
+    CurrentUser(user_pid): CurrentUser,
     State(ctx): State<AppContext>,
     Extension(website): Extension<Website>,
     ViewEngine(v): ViewEngine<TeraView>,
     LangEngine(lang): LangEngine,
 ) -> Result<impl IntoResponse> {
-    let user_pid = match auth {
-        Ok(auth) => UserPid::new(&auth.claims.pid),
-        Err(_) => {
-            return Ok(HxRedirect::login().into_response());
-        }
-    };
     let (user, user_settings) = load_user_and_settings(&ctx.db, &user_pid).await?;
 
     let website_options: WebsiteOptions = WebsiteOptions::new()
@@ -583,19 +526,13 @@ pub async fn settings_partial_dashboard(
 
 #[debug_handler]
 pub async fn training_dashboard(
-    auth: Result<auth::JWT>,
+    CurrentUser(user_pid): CurrentUser,
     ExtractConsentState(cc_cookie): ExtractConsentState,
     Extension(website): Extension<Website>,
     State(ctx): State<AppContext>,
     ViewEngine(v): ViewEngine<TeraView>,
     LangEngine(lang): LangEngine,
 ) -> Result<impl IntoResponse> {
-    let user_pid = match auth {
-        Ok(auth) => UserPid::new(&auth.claims.pid),
-        Err(_) => {
-            return Ok(Redirect::to(AuthRoutes::Auth::LOGIN).into_response());
-        }
-    };
     let (user, user_credits, training_models) =
         load_user_credit_training(&ctx.db, &user_pid).await?;
 
@@ -613,18 +550,12 @@ pub async fn training_dashboard(
 }
 #[debug_handler]
 pub async fn training_partial_dashboard(
-    auth: Result<auth::JWT>,
+    CurrentUser(user_pid): CurrentUser,
     State(ctx): State<AppContext>,
     Extension(website): Extension<Website>,
     ViewEngine(v): ViewEngine<TeraView>,
     LangEngine(lang): LangEngine,
 ) -> Result<impl IntoResponse> {
-    let user_pid = match auth {
-        Ok(auth) => UserPid::new(&auth.claims.pid),
-        Err(_) => {
-            return Ok(HxRedirect::login().into_response());
-        }
-    };
     let (user, user_credits, training_models) =
         load_user_credit_training(&ctx.db, &user_pid).await?;
 
@@ -642,19 +573,13 @@ pub async fn training_partial_dashboard(
 
 #[debug_handler]
 pub async fn new_training_dashboard(
-    auth: Result<auth::JWT>,
+    CurrentUser(user_pid): CurrentUser,
     ExtractConsentState(cc_cookie): ExtractConsentState,
     Extension(website): Extension<Website>,
     State(ctx): State<AppContext>,
     ViewEngine(v): ViewEngine<TeraView>,
     LangEngine(lang): LangEngine,
 ) -> Result<impl IntoResponse> {
-    let user_pid = match auth {
-        Ok(auth) => UserPid::new(&auth.claims.pid),
-        Err(_) => {
-            return Ok(Redirect::to(AuthRoutes::Auth::LOGIN).into_response());
-        }
-    };
     let (user, user_credits, training_models) =
         load_user_credit_training(&ctx.db, &user_pid).await?;
 
@@ -672,18 +597,12 @@ pub async fn new_training_dashboard(
 }
 #[debug_handler]
 pub async fn new_training_dashboard_partials(
-    auth: Result<auth::JWT>,
+    CurrentUser(_user_pid): CurrentUser,
     Extension(website): Extension<Website>,
     State(_ctx): State<AppContext>,
     ViewEngine(v): ViewEngine<TeraView>,
     LangEngine(lang): LangEngine,
 ) -> Result<impl IntoResponse> {
-    let _user_pid = match auth {
-        Ok(auth) => UserPid::new(&auth.claims.pid),
-        Err(_) => {
-            return Ok(HxRedirect::login().into_response());
-        }
-    };
     let website_options: WebsiteOptions = WebsiteOptions::new()
         .website(&website)
         .language(&lang)
@@ -693,7 +612,7 @@ pub async fn new_training_dashboard_partials(
 
 #[debug_handler]
 pub async fn packs_dashboard(
-    auth: Result<auth::JWT>,
+    CurrentUser(user_pid): CurrentUser,
     ExtractConsentState(cc_cookie): ExtractConsentState,
     Extension(website): Extension<Website>,
     Extension(cache): Extension<RedisCacheDriver>,
@@ -701,12 +620,6 @@ pub async fn packs_dashboard(
     ViewEngine(v): ViewEngine<TeraView>,
     LangEngine(lang): LangEngine,
 ) -> Result<impl IntoResponse> {
-    let user_pid = match auth {
-        Ok(auth) => UserPid::new(&auth.claims.pid),
-        Err(_) => {
-            return Ok(Redirect::to(AuthRoutes::Auth::LOGIN).into_response());
-        }
-    };
     let (user, user_credits, training_models) =
         load_user_credit_training(&ctx.db, &user_pid).await?;
     let packs = match load_cached_web(&ctx, &lang, &cache).await {
@@ -729,19 +642,13 @@ pub async fn packs_dashboard(
 }
 #[debug_handler]
 pub async fn packs_partial_dashboard(
-    auth: Result<auth::JWT>,
+    CurrentUser(user_pid): CurrentUser,
     State(ctx): State<AppContext>,
     Extension(website): Extension<Website>,
     Extension(cache): Extension<RedisCacheDriver>,
     ViewEngine(v): ViewEngine<TeraView>,
     LangEngine(lang): LangEngine,
 ) -> Result<impl IntoResponse> {
-    let user_pid = match auth {
-        Ok(auth) => UserPid::new(&auth.claims.pid),
-        Err(_) => {
-            return Ok(HxRedirect::login().into_response());
-        }
-    };
     let (_, user_credits, training_models) = load_user_credit_training(&ctx.db, &user_pid).await?;
     let packs = match load_cached_web(&ctx, &lang, &cache).await {
         Ok(images) => images.packs().clone(),
@@ -762,7 +669,7 @@ pub async fn packs_partial_dashboard(
 
 #[debug_handler]
 pub async fn album_deleted_dashboard(
-    auth: Result<auth::JWT>,
+    CurrentUser(user_pid): CurrentUser,
     ExtractConsentState(cc_cookie): ExtractConsentState,
     State(ctx): State<AppContext>,
     Extension(s3_client): Extension<AwsS3>,
@@ -771,12 +678,6 @@ pub async fn album_deleted_dashboard(
     ViewEngine(v): ViewEngine<TeraView>,
     LangEngine(lang): LangEngine,
 ) -> Result<impl IntoResponse> {
-    let user_pid = match auth {
-        Ok(auth) => UserPid::new(&auth.claims.pid),
-        Err(_) => {
-            return Ok(Redirect::to(AuthRoutes::Auth::LOGIN).into_response());
-        }
-    };
     let (user, user_credits) = load_user_and_credits(&ctx.db, &user_pid).await?;
     let training_models: TrainingModelList = TrainingModelList::empty();
     let images: ImageViewList = load_first_images(&ctx.db, user.id, false, true)
@@ -802,7 +703,7 @@ pub async fn album_deleted_dashboard(
 
 #[debug_handler]
 pub async fn album_deleted_partial_dashboard(
-    auth: Result<auth::JWT>,
+    CurrentUser(user_pid): CurrentUser,
     State(ctx): State<AppContext>,
     Extension(s3_client): Extension<AwsS3>,
     Extension(cache): Extension<RedisCacheDriver>,
@@ -810,12 +711,6 @@ pub async fn album_deleted_partial_dashboard(
     ViewEngine(v): ViewEngine<TeraView>,
     LangEngine(lang): LangEngine,
 ) -> Result<impl IntoResponse> {
-    let user_pid = match auth {
-        Ok(auth) => UserPid::new(&auth.claims.pid),
-        Err(_) => {
-            return Ok(HxRedirect::login().into_response());
-        }
-    };
     let (user, user_credits) = load_user_and_credits(&ctx.db, &user_pid).await?;
     let training_models: TrainingModelList = TrainingModelList::empty();
     let is_deleted = true;
@@ -840,7 +735,7 @@ pub async fn album_deleted_partial_dashboard(
 
 #[debug_handler]
 pub async fn album_favorite_dashboard(
-    auth: Result<auth::JWT>,
+    CurrentUser(user_pid): CurrentUser,
     ExtractConsentState(cc_cookie): ExtractConsentState,
     State(ctx): State<AppContext>,
     Extension(s3_client): Extension<AwsS3>,
@@ -849,12 +744,6 @@ pub async fn album_favorite_dashboard(
     ViewEngine(v): ViewEngine<TeraView>,
     LangEngine(lang): LangEngine,
 ) -> Result<impl IntoResponse> {
-    let user_pid = match auth {
-        Ok(auth) => UserPid::new(&auth.claims.pid),
-        Err(_) => {
-            return Ok(Redirect::to(AuthRoutes::Auth::LOGIN).into_response());
-        }
-    };
     let (user, user_credits) = load_user_and_credits(&ctx.db, &user_pid).await?;
     let training_models: TrainingModelList = TrainingModelList::empty();
     let images: ImageViewList = load_first_images(&ctx.db, user.id, true, false)
@@ -880,7 +769,7 @@ pub async fn album_favorite_dashboard(
 
 #[debug_handler]
 pub async fn album_favorite_partial_dashboard(
-    auth: Result<auth::JWT>,
+    CurrentUser(user_pid): CurrentUser,
     State(ctx): State<AppContext>,
     Extension(s3_client): Extension<AwsS3>,
     Extension(cache): Extension<RedisCacheDriver>,
@@ -888,12 +777,6 @@ pub async fn album_favorite_partial_dashboard(
     ViewEngine(v): ViewEngine<TeraView>,
     LangEngine(lang): LangEngine,
 ) -> Result<impl IntoResponse> {
-    let user_pid = match auth {
-        Ok(auth) => UserPid::new(&auth.claims.pid),
-        Err(_) => {
-            return Ok(HxRedirect::login().into_response());
-        }
-    };
     let (user, user_credits) = load_user_and_credits(&ctx.db, &user_pid).await?;
     let training_models: TrainingModelList = TrainingModelList::empty();
     let images: ImageViewList = load_first_images(&ctx.db, user.id, true, false)
@@ -916,7 +799,7 @@ pub async fn album_favorite_partial_dashboard(
 
 #[debug_handler]
 pub async fn photo_dashboard(
-    auth: Result<auth::JWT>,
+    CurrentUser(user_pid): CurrentUser,
     ExtractConsentState(cc_cookie): ExtractConsentState,
     State(ctx): State<AppContext>,
     Extension(s3_client): Extension<AwsS3>,
@@ -925,12 +808,6 @@ pub async fn photo_dashboard(
     ViewEngine(v): ViewEngine<TeraView>,
     LangEngine(lang): LangEngine,
 ) -> Result<impl IntoResponse> {
-    let user_pid = match auth {
-        Ok(auth) => UserPid::new(&auth.claims.pid),
-        Err(_) => {
-            return Ok(Redirect::to(AuthRoutes::Auth::LOGIN).into_response());
-        }
-    };
     let (user, user_credits) = load_user_and_credits(&ctx.db, &user_pid).await?;
     let training_models = load_training_all_completed(&ctx, user.id).await?;
     let images: ImageViewList = load_first_images(&ctx.db, user.id, false, false)
@@ -955,7 +832,7 @@ pub async fn photo_dashboard(
 
 #[debug_handler]
 pub async fn photo_partial_dashboard(
-    auth: Result<auth::JWT>,
+    CurrentUser(user_pid): CurrentUser,
     State(ctx): State<AppContext>,
     Extension(s3_client): Extension<AwsS3>,
     Extension(cache): Extension<RedisCacheDriver>,
@@ -963,12 +840,6 @@ pub async fn photo_partial_dashboard(
     ViewEngine(v): ViewEngine<TeraView>,
     LangEngine(lang): LangEngine,
 ) -> Result<impl IntoResponse> {
-    let user_pid = match auth {
-        Ok(auth) => UserPid::new(&auth.claims.pid),
-        Err(_) => {
-            return Ok(HxRedirect::login().into_response());
-        }
-    };
     let (user, user_credits) = load_user_and_credits(&ctx.db, &user_pid).await?;
     let training_models = load_training_all_completed(&ctx, user.id).await?;
     let is_deleted = false;

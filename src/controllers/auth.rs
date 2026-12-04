@@ -1,6 +1,7 @@
 #![allow(clippy::missing_errors_doc)]
 #![allow(clippy::unnecessary_struct_initialization)]
 #![allow(clippy::unused_async)]
+use crate::domain::dal::load_user;
 use crate::{
     controllers::dashboard::CurrentPage,
     domain::{
@@ -260,10 +261,6 @@ async fn load_plan_by_plan_name(db: &DatabaseConnection, name: &PlanNames) -> Re
     let item = PlanModel::find_by_name(db, &name).await?;
     Ok(item)
 }
-async fn load_user(db: &DatabaseConnection, user_pid: &UserPid) -> Result<UserModel> {
-    let item = UserModel::find_by_pid(db, user_pid.as_ref()).await?;
-    Ok(item)
-}
 
 async fn get_user_settings(
     db: &DatabaseConnection,
@@ -271,22 +268,13 @@ async fn get_user_settings(
     user_pid: &UserPid,
 ) -> Result<UserSettingsModel> {
     let cache_key = RedisKey::UserSetting(user_pid.clone());
-    // Try cache first
-    match cache.get::<UserSettingsModel>(&cache_key).await {
-        Ok(Some(cached)) => return Ok(cached),
-        Ok(None) => {}
-        Err(err) => tracing::warn!(error = %err, "could not read user settings from Redis"),
-    }
-    // Cache miss → load from DB
-    let (_, settings) = load_user_and_settings(db, user_pid).await?;
-
-    let time = Some(60 * 60 * 24 * 30); // 30 days
-
-    // Update cache
-    if let Err(err) = cache.set(&cache_key, &settings, time).await {
-        tracing::warn!(error = %err, "could not cache user settings in Redis");
-    }
-    Ok(settings)
+    let thirty_days = Some(60 * 60 * 24 * 30);
+    cache
+        .get_or_load(&cache_key, thirty_days, || async {
+            let (_, settings) = load_user_and_settings(db, user_pid).await?;
+            Ok(settings)
+        })
+        .await
 }
 
 async fn set_user_settings(

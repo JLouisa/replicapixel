@@ -1,6 +1,7 @@
 #![allow(clippy::missing_errors_doc)]
 #![allow(clippy::unnecessary_struct_initialization)]
 #![allow(clippy::unused_async)]
+use crate::domain::dal::load_user;
 use axum::{debug_handler, Extension};
 use loco_rs::prelude::*;
 
@@ -11,7 +12,7 @@ use crate::{
     },
     models::{
         feature_request::FeatureParams, users::UserPid, FeatureRequestActiveModel,
-        FeatureRequestEntity, FeatureRequestModel, UserModel,
+        FeatureRequestEntity, FeatureRequestModel,
     },
     views,
 };
@@ -52,10 +53,6 @@ pub fn routes() -> Routes {
         .add(routes::Features::FEATURE_VOTE_ID, patch(vote))
 }
 
-async fn load_user(db: &DatabaseConnection, pid: &UserPid) -> Result<UserModel> {
-    let item = UserModel::find_by_pid(db, &pid.as_ref().to_string()).await?;
-    Ok(item)
-}
 async fn load_item(ctx: &AppContext, id: i32) -> Result<FeatureRequestModel> {
     let item = FeatureRequestEntity::find_by_id(id).one(&ctx.db).await?;
     item.ok_or_else(|| Error::NotFound)

@@ -1,59 +1,37 @@
-// in a new file, e.g., src/auth/extractor.rs
+//! The logged-in user, for the website's pages.
+
 use axum::{
-    extract::{FromRef, FromRequestParts, State},
-    http::{header, request::Parts, HeaderMap},
-    response::{IntoResponse, Redirect},
+    extract::{FromRef, FromRequestParts},
+    http::request::Parts,
+    response::{IntoResponse, Redirect, Response},
 };
-use loco_rs::prelude::*;
+use loco_rs::{app::AppContext, prelude::auth};
 
 use crate::{
-    controllers::auth::HxRedirect,
-    models::{_entities::users, users::UserPid, UserModel},
+    controllers::auth::{routes::Auth as AuthRoutes, HxRedirect},
+    models::users::UserPid,
 };
 
-const HX_REQUEST_HEADER: &str = "HX-Request";
+/// The pid of the logged-in user, from their login (JWT). A request without
+/// a valid login is answered with a redirect to the login page:
+/// `HX-Redirect` for an htmx request (a plain redirect would be swapped into
+/// the page), a normal redirect otherwise.
+pub struct CurrentUser(pub UserPid);
 
-// This struct will be our extractor. It holds the authenticated user.
-pub struct Auth(pub UserModel);
-// Implement the FromRequestParts trait for the Auth struct
-impl<S> FromRequestParts<S> for Auth
+impl<S> FromRequestParts<S> for CurrentUser
 where
     AppContext: FromRef<S>,
     S: Send + Sync,
 {
-    type Rejection = Error;
+    type Rejection = Response;
 
-    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Error> {
-        let ctx: AppContext = AppContext::from_ref(state);
-
-        // 1. Run the original JWT extractor.
-        let auth_result = auth::JWT::from_request_parts(parts, state).await;
-
-        let auth = match auth_result {
-            Ok(auth) => auth,
-            Err(_) => {
-                // 2. If it fails, create the appropriate redirect.
-                // Check if the request is from HTMX.
-                let is_htmx_request = parts.headers.contains_key(HX_REQUEST_HEADER);
-                let response = if is_htmx_request {
-                    HxRedirect::login().into_response()
-                } else {
-                    Redirect::to("/login").into_response()
-                };
-                return Ok(response);
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        match auth::JWT::from_request_parts(parts, state).await {
+            Ok(jwt) => Ok(Self(UserPid::new(&jwt.claims.pid))),
+            Err(_) if parts.headers.contains_key("HX-Request") => {
+                Err(HxRedirect::login().into_response())
             }
-        };
-
-        // 3. If JWT is valid, load the user from the database.
-        let user = UserModel::find_by_pid(&ctx.db, &auth.claims.pid)
-            .await
-            .map_err(|e| {
-                tracing::error!("User from valid JWT not found: {}", e);
-                // Even with a valid JWT, if the user doesn't exist, redirect to login.
-                Redirect::to("/login").into_response()
-            })?;
-
-        // 4. If all is well, return the user wrapped in our Auth struct.
-        Ok(Auth(user))
+            Err(_) => Err(Redirect::to(AuthRoutes::LOGIN).into_response()),
+        }
     }
 }

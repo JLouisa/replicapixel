@@ -34,7 +34,7 @@ use crate::{
     // workers::meta_worker::{MetaConversionApiWorker, MetaConversionApiWorkerArgs},
 };
 
-use super::home::load_user;
+use crate::domain::dal::load_user;
 
 pub mod routes {
     use serde::{Deserialize, Serialize};
