@@ -46,7 +46,6 @@ pub async fn documentation(
     ViewEngine(v): ViewEngine<TeraView>,
     LangEngine(lang): LangEngine,
 ) -> Result<impl IntoResponse> {
-    dbg!(&lang);
     let website_options: WebsiteOptions = WebsiteOptions::new()
         .website(&website)
         .language(&lang)

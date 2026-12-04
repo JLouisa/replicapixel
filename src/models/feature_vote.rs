@@ -61,7 +61,6 @@ impl ActiveModel {
                 feature_request_id: Set(feature_request_id),
                 ..Default::default()
             };
-            dbg!(&new);
             new.insert(db).await?;
             Ok(true) // Add vote
         }

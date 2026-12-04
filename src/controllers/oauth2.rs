@@ -173,7 +173,6 @@ pub async fn github_authorization_url<T: DatabasePool + Clone + Debug + Sync + S
             Error::InternalServerError
         })?;
     let auth_url = get_authorization_url(session, &mut client).await;
-    dbg!(&auth_url);
     drop(client);
     Ok(auth_url)
 }

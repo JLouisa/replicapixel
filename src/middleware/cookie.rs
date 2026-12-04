@@ -131,8 +131,6 @@ where
                         "Failed to URL-decode cookie '{}': {}. Raw value: '{}'. Treating as no consent.",
                         CONSENT_COOKIE_NAME_V3, e, encoded_value
                     );
-                    dbg!(&e);
-                    dbg!(&encoded_value);
                     consent_state.cookie_exists = false;
                 }
             }

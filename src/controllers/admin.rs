@@ -106,7 +106,6 @@ pub async fn upsert_pack_translate(
     if user.role != Role::Admin {
         return Ok(Redirect::to("/login").into_response());
     }
-    dbg!(&form);
     let language = form.language;
     form.upsert(&ctx.db).await?;
     let pack = load_pack_one_by_id(&ctx.db, &form.pack_id).await?;
@@ -137,7 +136,6 @@ pub async fn edit_pack(
     if user.role != Role::Admin {
         return Ok(Redirect::to("/login").into_response());
     }
-    dbg!(&form);
     form.pid = pack_pid;
     form.sanitize_title_url_in_place();
     let _ = pack.update_pack_admin(&form, &ctx.db).await?;
@@ -236,7 +234,6 @@ pub async fn add_pack(
     if user.role != Role::Admin {
         return Ok(Redirect::to("/login").into_response());
     }
-    dbg!(&form);
     form.sanitize_title_url_in_place();
     form.save(&ctx.db).await?;
     let packs = load_packs(&ctx.db).await?;

@@ -74,7 +74,6 @@ pub async fn add(
     Extension(website): Extension<Website>,
     Json(params): Json<FeatureParams>,
 ) -> Result<impl IntoResponse> {
-    dbg!(&params);
     params.validate()?;
     let user_pid = UserPid::new(&auth.claims.pid);
     let user = load_user(&ctx.db, &user_pid).await?;

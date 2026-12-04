@@ -26,11 +26,9 @@ impl Url {
 
         // Check if the URL is empty or whitespace
         let is_empty_or_whitespace = url.is_empty();
-        dbg!(&is_empty_or_whitespace);
 
         // Check if the URL is valid
         let valid_url = ValidateUrl::validate_url(url);
-        dbg!(&valid_url);
 
         // Check if the URL is valid
         if is_empty_or_whitespace || !valid_url {

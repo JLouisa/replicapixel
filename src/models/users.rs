@@ -164,7 +164,7 @@ impl RegisterParams {
         let pg = match pg {
             Ok(p) => p,
             Err(e) => {
-                dbg!(&e);
+                tracing::error!(error = %e, "could not generate a password");
                 return Err(loco_rs::Error::CustomError(
                     StatusCode::INTERNAL_SERVER_ERROR,
                     ErrorDetail::new("User Creation Error:", "User Creation Error: 2"),

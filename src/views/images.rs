@@ -336,7 +336,6 @@ impl ImageViewList {
             if image.image_url_fal.is_some() && image.image_status == Status::Processing.to_string()
             {
                 let _ = image.set_pre_url_mut(s3_client).await;
-                dbg!(&image);
             }
             image
         });

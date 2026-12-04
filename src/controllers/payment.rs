@@ -369,7 +369,6 @@ async fn status_handler(
     ExtractConsentState(cc_cookie): ExtractConsentState,
     LangEngine(lang): LangEngine,
 ) -> Result<impl IntoResponse> {
-    dbg!(&session_id_str);
     // 1. Parse Session ID
     let session_id = CheckoutSessionId::from_str(session_id_str.as_str()).map_err(|_| {
         tracing::warn!(session_id = %session_id_str, "Received invalid session_id format.");

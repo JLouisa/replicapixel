@@ -284,8 +284,7 @@ async fn load_plans(db: &DatabaseConnection) -> Result<HashMap<i32, PlanModel>> 
 }
 
 #[debug_handler]
-pub async fn dashboard_test(Json(params): Json<RegisterParams>) -> Result<impl IntoResponse> {
-    dbg!(params);
+pub async fn dashboard_test(Json(_params): Json<RegisterParams>) -> Result<impl IntoResponse> {
     Ok((StatusCode::OK).into_response())
 }
 
