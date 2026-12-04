@@ -23,7 +23,7 @@ use crate::models::packs::PackDomain;
 use crate::models::users::UserPid;
 use crate::models::{ImageActiveModel, ImageModel, TrainingModelModel, UserCreditModel, UserModel};
 use crate::service::aws::s3::{AwsS3, S3Key};
-use crate::service::fal_ai::fal_client::{Lora, WebhookPayload};
+use crate::service::fal_ai::fal_client::{FalModel, ImageQuality, Lora};
 use crate::service::redis::redis::RedisCacheDriver;
 use crate::views::images::{ImageView, ImageViewList};
 use crate::{service::fal_ai::fal_client::FalAiClient, views};
@@ -132,8 +132,9 @@ pub struct ImageGenRequestParams {
         message = "Number of images must be between 1 and 20"
     ))]
     pub num_images: u8,
-    #[serde(default)]
-    pub model: WebhookPayload,
+    /// The quality picked in the form, which decides the model.
+    #[serde(default, rename = "model")]
+    pub quality: ImageQuality,
 }
 impl ImageGenRequestParams {
     fn normalize(text: &str) -> String {
@@ -154,7 +155,7 @@ pub trait ImageGenerationTrait {
     fn num_images(&self) -> i32;
     fn image_size(&self) -> ImageSize;
     fn cost(&self) -> i32;
-    fn quality_model(&self) -> WebhookPayload;
+    fn fal_model(&self) -> FalModel;
     fn process(self, model: &Option<TrainingModelModel>, user_pid: &UserModel) -> ImageNewList;
 }
 impl ImageGenerationTrait for PackDomain {
@@ -174,8 +175,8 @@ impl ImageGenerationTrait for PackDomain {
     fn cost(&self) -> i32 {
         self.credits as i32
     }
-    fn quality_model(&self) -> WebhookPayload {
-        WebhookPayload::default()
+    fn fal_model(&self) -> FalModel {
+        ImageQuality::default().model()
     }
 
     fn process(self, model: &Option<TrainingModelModel>, user: &UserModel) -> ImageNewList {
@@ -220,7 +221,7 @@ impl ImageGenerationTrait for PackDomain {
                     image_size: self.image_size,
                     image_cost: IMAGE_COST,
                     num_inference_steps: self.steps(),
-                    model: self.quality_model(),
+                    model: self.fal_model(),
                     ..Default::default()
                 }
             })
@@ -244,8 +245,8 @@ impl ImageGenerationTrait for ImageGenRequestParams {
     fn cost(&self) -> i32 {
         self.num_images as i32 * IMAGE_COST
     }
-    fn quality_model(&self) -> WebhookPayload {
-        self.model.clone()
+    fn fal_model(&self) -> FalModel {
+        self.quality.model()
     }
     fn process(self, model: &Option<TrainingModelModel>, user: &UserModel) -> ImageNewList {
         let model_id = match model {
@@ -283,7 +284,7 @@ impl ImageGenerationTrait for ImageGenRequestParams {
                     image_s3_key: s3_key,
                     image_size: self.image_size,
                     loras: loras.clone(),
-                    model: self.quality_model(),
+                    model: self.fal_model(),
                     ..Default::default()
                 }
             })

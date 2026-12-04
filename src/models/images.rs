@@ -1,7 +1,7 @@
 use crate::controllers::images::InfiniteLoadingParams;
 use crate::models::user_credits::CostCreditsTrait;
 use crate::service::aws::s3::S3Key;
-use crate::service::fal_ai::fal_client::{Lora, WebhookPayload};
+use crate::service::fal_ai::fal_client::{FalModel, Lora};
 
 pub use super::ImageModel;
 use super::TrainingModelModel;
@@ -63,7 +63,7 @@ pub struct ImageNew {
     pub image_url_fal: Option<String>,
     pub pack_id: Option<i32>,
     pub deleted_at: Option<DateTimeWithTimeZone>,
-    pub model: WebhookPayload,
+    pub model: FalModel,
 }
 impl ImageNew {
     pub fn update(&self, item: &mut ActiveModel) {
@@ -402,18 +402,6 @@ impl Model {
             .ok_or_else(|| ModelError::EntityNotFound);
         image
     }
-    pub async fn update_fal_image_url(
-        self,
-        db: &impl ConnectionTrait,
-        url: Option<String>,
-        status: Status,
-    ) -> ModelResult<Model> {
-        let mut new = ActiveModel::from(self);
-        new.image_url_fal = ActiveValue::set(url);
-        new.status = ActiveValue::set(status);
-        let image = new.update(db).await?;
-        Ok(image)
-    }
     pub async fn favorite_image_toggle(self, db: &impl ConnectionTrait) -> ModelResult<Model> {
         let time = chrono::Utc::now().into();
         let new_bool = !self.is_favorite;
@@ -483,7 +471,7 @@ mod tests {
     use futures::future::join_all;
 
     #[tokio::test]
-    #[ignore = "needs TEST_DATABASE_URL, see models::test_db"]
+    #[ignore = "needs a throwaway database, see models::test_db"]
     #[serial_test::serial(database)]
     async fn only_one_of_many_simultaneous_webhooks_settles_an_image() {
         let db = test_db::connect().await;

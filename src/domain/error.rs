@@ -219,14 +219,6 @@ impl From<MediaGenerationError> for loco_rs::Error {
 impl From<FalAiClientError> for loco_rs::Error {
     fn from(err: FalAiClientError) -> Self {
         match err {
-            FalAiClientError::JsonParse(err_str) => loco_rs::Error::CustomError(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                ErrorDetail::new("Error", &err_str),
-            ),
-            FalAiClientError::LocoError(err) => loco_rs::Error::CustomError(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                ErrorDetail::new("Error", &err.to_string()),
-            ),
             FalAiClientError::ReqwestErr(e) => loco_rs::Error::CustomError(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 ErrorDetail::new("Error", &e.to_string()),
@@ -234,18 +226,6 @@ impl From<FalAiClientError> for loco_rs::Error {
             FalAiClientError::RequestFailed(err_str) => loco_rs::Error::CustomError(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 ErrorDetail::new("Request Failed", &err_str),
-            ),
-            FalAiClientError::Other(err_str) => loco_rs::Error::CustomError(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                ErrorDetail::new("Error", &err_str),
-            ),
-            FalAiClientError::SerdeErr(err) => loco_rs::Error::CustomError(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                ErrorDetail::new("Serde Error", &err.to_string()),
-            ),
-            FalAiClientError::FalApiError(err) => loco_rs::Error::CustomError(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                ErrorDetail::new("Error", &err.to_string()),
             ),
             rejected @ FalAiClientError::Rejected { .. } => loco_rs::Error::CustomError(
                 StatusCode::BAD_GATEWAY,

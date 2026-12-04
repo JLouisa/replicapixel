@@ -12,8 +12,7 @@ use crate::models::{
 };
 use crate::service::aws::s3::{AwsS3, S3Key};
 use crate::service::fal_ai::fal_client::{
-    known_queue_apps, FalAiClient, FluxApiWebhookResponse, StatusResponse, SuccessFalVideoPayload,
-    SuccessfulPayload, SuccessfulPayloadTraining,
+    FalAiClient, FalModel, FalWebhook, FalWebhookStatus, ImageOutput, TrainingOutput, VideoOutput,
 };
 use crate::service::meta::meta::{EventData, UserData};
 use crate::workers::downloader::DownloadWorker;
@@ -134,9 +133,7 @@ pub async fn fal_ai_image(
     if image_already_settled(&image) {
         return Ok(already_processed());
     }
-    let image_url =
-        webhook_output::<SuccessfulPayload>(&fal, &webhook, &query, |output| output.image_url())
-            .await?;
+    let image_url = webhook_output(&fal, &webhook, &query, ImageOutput::image_url).await?;
 
     let txn = ctx.db.begin().await?;
     let Some(settled) = ImageEntity::settle_from_webhook(&txn, image.id, image_url).await? else {
@@ -179,7 +176,7 @@ pub async fn fal_ai_video(
     }
     // A success without a video URL is a failure too: before, the video
     // stayed Processing forever and the credits were never given back.
-    let video_url = webhook_output::<SuccessFalVideoPayload>(&fal, &webhook, &query, |output| {
+    let video_url = webhook_output(&fal, &webhook, &query, |output: VideoOutput| {
         Some(output.video_url())
     })
     .await?;
@@ -227,8 +224,8 @@ pub async fn fal_ai_training(
     }
     // A success without a LoRA file is a failure too: before, the model was
     // marked Completed with nothing to generate with.
-    let lora = webhook_output::<SuccessfulPayloadTraining>(&fal, &webhook, &query, |output| {
-        Some(output.lora())
+    let lora = webhook_output(&fal, &webhook, &query, |output: TrainingOutput| {
+        Some(output.lora_url())
     })
     .await?;
 
@@ -265,27 +262,28 @@ fn image_already_settled(image: &ImageModel) -> bool {
     matches!(image.status, Status::Completed | Status::Failed) || image.image_url_fal.is_some()
 }
 
-/// What fal adds to the webhook URL: the fal app the request went to (see
-/// `fal_client::submit_url`), to fetch a result fal sent no payload for.
+/// What this site adds to the webhook URL it gives fal: the queue app the
+/// request went to (see `FalAiClient::submit_url`), to fetch a result fal sent
+/// no payload for.
 #[derive(Debug, Default, Deserialize)]
 pub struct FalWebhookQuery {
     app: Option<String>,
 }
 
 /// Checks fal's signature, then reads the body. A webhook fal did not sign
-/// gets a 401 and is not looked at any further (with `FAL_WEBHOOK_VERIFY=log`
-/// it is only logged).
+/// gets a 401 and is not looked at any further (with `webhook_verify: log` in
+/// the fal settings it is only logged).
 async fn verified_webhook(
     fal: &FalAiClient,
     headers: &HeaderMap,
     body: &[u8],
-) -> std::result::Result<FluxApiWebhookResponse, Response> {
+) -> std::result::Result<FalWebhook, Response> {
     if let Err(err) = fal.verify_webhook(headers, body).await {
         if fal.enforces_webhook_signatures() {
             tracing::warn!(error = %err, "rejected a fal webhook");
             return Err((StatusCode::UNAUTHORIZED, "Invalid webhook signature").into_response());
         }
-        tracing::error!(error = %err, "accepted a fal webhook that failed the signature check (FAL_WEBHOOK_VERIFY=log)");
+        tracing::error!(error = %err, "accepted a fal webhook that failed the signature check (webhook_verify: log)");
     }
     serde_json::from_slice(body).map_err(|err| {
         tracing::warn!(error = %err, "unreadable fal webhook body");
@@ -299,12 +297,12 @@ async fn verified_webhook(
 /// that fails the handler answers with an error, so fal tries again later.
 async fn webhook_output<T: DeserializeOwned>(
     fal: &FalAiClient,
-    webhook: &FluxApiWebhookResponse,
+    webhook: &FalWebhook,
     query: &FalWebhookQuery,
     output_url: impl Fn(T) -> Option<String>,
 ) -> Result<Option<String>> {
     let found = |url: Option<String>| url.filter(|url| !url.is_empty());
-    if matches!(webhook.status, StatusResponse::Error) {
+    if webhook.status == FalWebhookStatus::Error {
         tracing::warn!(request = %webhook.request_id, error = ?webhook.error, "fal reported a failure");
         return Ok(None);
     }
@@ -312,20 +310,19 @@ async fn webhook_output<T: DeserializeOwned>(
         let output = serde_json::from_value::<T>(payload.clone()).ok();
         return Ok(found(output.and_then(output_url)));
     }
-    let known = known_queue_apps();
-    let Some(app) = query
-        .app
-        .as_deref()
-        .filter(|app| known.iter().any(|k| k == app))
-    else {
-        tracing::warn!(request = %webhook.request_id, "fal sent no payload and no known app to fetch it from");
+    let Some(model) = query.app.as_deref().and_then(FalModel::from_queue_app) else {
+        tracing::warn!(
+            request = %webhook.request_id,
+            payload_error = ?webhook.payload_error,
+            "fal sent no payload and no known app to fetch it from"
+        );
         return Ok(None);
     };
-    let output = fal.request_result::<T>(app, &webhook.request_id).await?;
+    let output = fal.request_result::<T>(model, &webhook.request_id).await?;
     Ok(found(output_url(output)))
 }
 
-fn unknown_request(webhook: &FluxApiWebhookResponse) -> Response {
+fn unknown_request(webhook: &FalWebhook) -> Response {
     tracing::warn!(request = %webhook.request_id, "fal webhook for an unknown request");
     (StatusCode::OK, "Unknown request").into_response()
 }

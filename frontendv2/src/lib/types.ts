@@ -145,7 +145,7 @@ export interface AppConfig {
   website_name: string;
   /** [serde value, label] pairs, e.g. ["square_hd", "1024x1024 (Square HD)"]. */
   image_sizes: [string, string][];
-  /** [value, label] pairs from FalAiImageModel::to_fields(). */
+  /** [value, label] pairs from ImageQuality::to_fields(). */
   quality_models: [string, string][];
   create_model: {
     sex: string[];

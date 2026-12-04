@@ -281,7 +281,7 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "needs TEST_DATABASE_URL, see models::test_db"]
+    #[ignore = "needs a throwaway database, see models::test_db"]
     #[serial_test::serial(database)]
     async fn simultaneous_spends_and_purchases_all_count() {
         let db = test_db::connect().await;
@@ -314,7 +314,7 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "needs TEST_DATABASE_URL, see models::test_db"]
+    #[ignore = "needs a throwaway database, see models::test_db"]
     #[serial_test::serial(database)]
     async fn simultaneous_spends_never_exceed_the_balance() {
         let db = test_db::connect().await;

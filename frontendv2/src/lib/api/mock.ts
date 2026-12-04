@@ -36,7 +36,7 @@ export const mockConfig: AppConfig = {
     ["landscape_4_3", "1024x768 (Landscape 4:3)"],
     ["landscape_16_9", "1024x576 (Landscape 16:9)"],
   ],
-  // FalAiImageModel::to_fields()
+  // ImageQuality::to_fields()
   quality_models: [
     ["high", "High"],
     ["low", "Low"],

@@ -10,7 +10,7 @@ use crate::models::training_models::TrainingFormParam;
 use crate::models::users::UserPid;
 use crate::models::{TrainingModelEntity, UserCreditEntity, UserCreditModel, UserModel};
 use crate::service::aws::s3::{AwsS3, PresignedUrlRequest, PresignedUrlSafe, S3Key};
-use crate::service::fal_ai::fal_client::{FalAiClient, FluxLoraTrainingSchema, QueueResponse};
+use crate::service::fal_ai::fal_client::{FalAiClient, QueueResponse, TrainingRequest};
 use crate::views;
 use axum::{debug_handler, http::StatusCode, response::IntoResponse, Extension, Json};
 use loco_rs::prelude::*;
@@ -163,10 +163,8 @@ pub async fn upload_training_completed(
         let pre_url = s3_client
             .get_object_pre(&s3_key, Some(PRE_SIGNED_EXP_TIME))
             .await?;
-        let train_schema = FluxLoraTrainingSchema::from_training(&claimed, pre_url);
-        let queued = fal_ai_client
-            .send_queue_webhook_all::<FluxLoraTrainingSchema, QueueResponse>(&train_schema)
-            .await?;
+        let request = TrainingRequest::from_training(&claimed, pre_url);
+        let queued = fal_ai_client.submit::<_, QueueResponse>(&request).await?;
         Ok::<_, Error>(queued)
     }
     .await;

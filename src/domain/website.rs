@@ -32,7 +32,7 @@ use crate::models::_entities::sea_orm_active_enums::Language;
 use crate::models::_entities::sea_orm_active_enums::{BasedOn, Emotion, Ethnicity, EyeColor, Sex};
 use crate::models::users::{LoginParams, RegisterParams};
 use crate::models::PlanModel;
-use crate::service::fal_ai::fal_client::FalAiImageModel;
+use crate::service::fal_ai::fal_client::ImageQuality;
 use crate::service::redis::redis::RedisCacheDriver;
 use crate::views::auth::{UserCreditsView, UserView};
 use crate::views::dashboard::TransactionViewList;
@@ -228,7 +228,7 @@ impl Website {
                     .collect::<Vec<_>>(),
                 languages: Language::iter().collect(),
                 create_model: CreateModel::init(),
-                quality_model: FalAiImageModel::to_fields(),
+                quality_model: ImageQuality::to_fields(),
             },
             website_home: WebsiteHome {
                 pricing,

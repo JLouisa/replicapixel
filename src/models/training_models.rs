@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 pub type TrainingModels = Entity;
 
 use crate::service::aws::s3::S3Key;
-use crate::service::fal_ai::fal_client::{FluxQueueResponse, QueueResponse};
+use crate::service::fal_ai::fal_client::QueueResponse;
 use loco_rs::prelude::*;
 
 fn default_as_true() -> bool {
@@ -250,13 +250,6 @@ impl Model {
         training.ok_or_else(|| ModelError::EntityNotFound)
     }
 
-    pub async fn upload_completed(self, db: &impl ConnectionTrait) -> ModelResult<Model> {
-        let mut new = ActiveModel::from(self);
-        new.updated_at = ActiveValue::Set(chrono::Utc::now().into());
-        new.is_verified = ActiveValue::Set(true);
-        Ok(new.update(db).await?)
-    }
-
     pub async fn update_model_to_training(
         self,
         db: &impl ConnectionTrait,
@@ -299,60 +292,6 @@ impl ActiveModel {
         let item = item.insert(db).await?;
 
         Ok(item.into())
-    }
-
-    pub async fn upload_completed(mut self, db: &DatabaseConnection) -> ModelResult<Model> {
-        self.is_verified = ActiveValue::Set(true);
-        Ok(self.update(db).await?)
-    }
-
-    pub async fn update_with_fal_ai_response(
-        mut self,
-        db: &DatabaseConnection,
-        fal: &FluxQueueResponse,
-    ) -> ModelResult<Model> {
-        self.fal_ai_request_id = ActiveValue::Set(Some(fal.request_id.clone()));
-        self.training_status = ActiveValue::Set(Status::Training);
-        Ok(self.update(db).await?)
-    }
-
-    pub async fn update_with_fal_ai_webhook_training_response(
-        mut self,
-        db: &DatabaseConnection,
-        fal: &QueueResponse,
-    ) -> ModelResult<Model> {
-        self.fal_ai_request_id = ActiveValue::Set(Some(fal.request_id.clone()));
-        self.training_status = ActiveValue::Set(Status::Training);
-        Ok(self.update(db).await?)
-    }
-    pub async fn update_model_to_training(
-        mut self,
-        db: &DatabaseConnection,
-        fal: &QueueResponse,
-    ) -> ModelResult<Model> {
-        self.fal_ai_request_id = ActiveValue::Set(Some(fal.request_id.clone()));
-        self.training_status = ActiveValue::Set(Status::Training);
-        Ok(self.update(db).await?)
-    }
-
-    pub async fn update_fal_ai_training_webhook(
-        mut self,
-        db: &DatabaseConnection,
-        tensor_path: Option<String>,
-        status: Status,
-    ) -> ModelResult<Model> {
-        self.tensor_path = ActiveValue::Set(tensor_path);
-        self.training_status = ActiveValue::Set(status);
-        Ok(self.update(db).await?)
-    }
-
-    pub async fn update_failed_fal_ai_training_webhook(
-        mut self,
-        db: &impl ConnectionTrait,
-    ) -> ModelResult<Model> {
-        self.tensor_path = ActiveValue::Set(None);
-        self.training_status = ActiveValue::Set(Status::Failed);
-        Ok(self.update(db).await?)
     }
 }
 // implement your custom finders, selectors oriented logic here
@@ -465,7 +404,7 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "needs TEST_DATABASE_URL, see models::test_db"]
+    #[ignore = "needs a throwaway database, see models::test_db"]
     #[serial_test::serial(database)]
     async fn only_one_of_many_simultaneous_claims_wins() {
         let db = test_db::connect().await;
@@ -510,7 +449,7 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "needs TEST_DATABASE_URL, see models::test_db"]
+    #[ignore = "needs a throwaway database, see models::test_db"]
     #[serial_test::serial(database)]
     async fn only_one_of_many_simultaneous_webhooks_settles_a_training() {
         let db = test_db::connect().await;

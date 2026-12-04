@@ -48,7 +48,7 @@ impl Settings {
         AwsS3::new(&self.aws).await
     }
     pub fn fal_ai(&self) -> FalAiClient {
-        FalAiClient::new(&self.fal_ai, &self.website)
+        FalAiClient::new(&self.fal_ai)
     }
     pub fn meta_conversion_api(&self) -> MetaConversionApiClient {
         MetaConversionApiClient::new(&self.website.meta_pixel)

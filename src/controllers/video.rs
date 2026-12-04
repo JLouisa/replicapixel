@@ -64,17 +64,12 @@ pub mod routes {
 }
 
 pub fn routes() -> Routes {
-    let mut routes = Routes::new()
+    Routes::new()
         .prefix(routes::Videos::BASE)
         .add(routes::Videos::VIDEO_CHECK_ID, get(check_video_status))
         .add(routes::Videos::VIDEO_GENERATE, post(generate))
         .add(routes::Videos::API_DELETE_ID, delete(delete_video))
-        .add(routes::Videos::API_INFINITE_ID, get(video_infinite_handler));
-
-    if cfg!(debug_assertions) {
-        routes = routes;
-    }
-    routes
+        .add(routes::Videos::API_INFINITE_ID, get(video_infinite_handler))
 }
 
 async fn load_videos_inf(

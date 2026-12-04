@@ -17,8 +17,6 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use thiserror::Error;
 use tokio::sync::RwLock;
 
-/// fal's public webhook keys.
-pub const FAL_JWKS_URL: &str = "https://rest.fal.ai/.well-known/jwks.json";
 /// How far the webhook timestamp may be from our clock (fal's recommendation).
 const MAX_CLOCK_SKEW_SECONDS: u64 = 300;
 /// fal asks to cache the keys for at most this long.

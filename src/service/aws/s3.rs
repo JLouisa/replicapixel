@@ -21,7 +21,6 @@ use thiserror::Error;
 use tokio::join;
 use uuid::Uuid;
 
-use crate::domain::domain_services::video_generation::VideoAndImageBytes;
 use crate::domain::url::Url;
 use crate::models::VideoModel;
 use crate::models::_entities::sea_orm_active_enums::ImageFormat;
@@ -162,9 +161,6 @@ impl S3Key {
     pub fn into_inner(self) -> String {
         self.0
     }
-    pub fn full_url(&self, bucket_name: &str) -> String {
-        format!("https://{}.s3.amazonaws.com/{}", bucket_name, self.0)
-    }
 }
 impl AsRef<str> for S3Key {
     fn as_ref(&self) -> &str {
@@ -243,39 +239,6 @@ impl AwsS3 {
     pub fn region(&self) -> &String {
         &self.settings.s3.region
     }
-    pub async fn direct_upload_all(
-        &self,
-        video_model: &VideoModel,
-        vid_and_img: VideoAndImageBytes,
-    ) -> Result<(), AwsError> {
-        self.direct_upload_video(&video_model, vid_and_img.video_bytes)
-            .await?;
-        self.direct_upload_image(&video_model, vid_and_img.image_bytes)
-            .await?;
-        Ok(())
-    }
-    pub async fn direct_upload_video(
-        &self,
-        video_model: &VideoModel,
-        video_bytes: Bytes,
-    ) -> Result<(), AwsError> {
-        let key = &video_model.video_s3_key;
-        let content_type = "video/mp4";
-        self.direct_upload_base(&key, video_bytes.into(), content_type)
-            .await?;
-        Ok(())
-    }
-    pub async fn direct_upload_image(
-        &self,
-        video_model: &VideoModel,
-        image_bytes: Vec<u8>,
-    ) -> Result<(), AwsError> {
-        let key = &video_model.thumbnail_s3_key;
-        let content_type = "image/jpeg";
-        self.direct_upload_base(&key, image_bytes.into(), content_type)
-            .await?;
-        Ok(())
-    }
     async fn direct_upload_base(
         &self,
         key: &str,
@@ -345,8 +308,6 @@ impl AwsS3 {
         };
         let key = self.create_s3_key(user_id, &folder, &url_request.name, &url_request.file_type);
         let pre_url = self.generate_save_presigned_url(&key, time).await?;
-
-        dbg!(&key);
         Ok((pre_url, key))
     }
 
@@ -365,32 +326,8 @@ impl AwsS3 {
             .put_object()
             .bucket(&self.settings.s3.bucket_name)
             .key(key.as_ref())
-            .presigned(PresigningConfig::expires_in(Duration::from_secs(time)).unwrap())
-            .await
-            .expect("Failed to generate presigned URL");
-
-        let pre_url = Url::new(presigned_req.uri().to_string());
-        Ok(pre_url)
-    }
-
-    pub async fn admin_save_pack_s3(
-        &self,
-        key: &S3Key,
-        time: Option<u64>,
-    ) -> Result<Url, AwsError> {
-        let time = match time {
-            Some(t) => t,
-            None => self.settings.s3.access_time,
-        };
-
-        let presigned_req = self
-            .client
-            .put_object()
-            .bucket("replicapixel-web")
-            .key(key.as_ref())
-            .presigned(PresigningConfig::expires_in(Duration::from_secs(time)).unwrap())
-            .await
-            .expect("Failed to generate presigned URL");
+            .presigned(PresigningConfig::expires_in(Duration::from_secs(time))?)
+            .await?;
 
         let pre_url = Url::new(presigned_req.uri().to_string());
         Ok(pre_url)
@@ -419,16 +356,6 @@ impl AwsS3 {
         self.get_object_pre_base(s3_key, None, time).await
     }
 
-    // Get a presigned URL for an object
-    pub async fn get_object_named_pre(
-        &self,
-        s3_key: &S3Key,
-        suggested_filename: String,
-        time: Option<u64>,
-    ) -> Result<Url, AwsError> {
-        self.get_object_pre_base(s3_key, Some(suggested_filename), time)
-            .await
-    }
     // Get a presigned URL for an object
     pub async fn get_video_pre(&self, video: &VideoModel) -> Result<Url, AwsError> {
         let suggested_filename = Some(Self::sanitize_filename(&video.title));
@@ -472,32 +399,6 @@ impl AwsS3 {
         Ok(Url::new(presigned_request.uri().to_string()))
     }
 
-    pub async fn get_object_pre_many() -> Result<Vec<Url>, AwsError> {
-        todo!()
-    }
-
-    /// Delete an object from a bucket.
-    pub async fn remove_object(
-        &self,
-        user_id: &Uuid,
-        folder: &S3Folders,
-        item_name: &str,
-    ) -> Result<(), AwsError> {
-        let s3_location_key = self.create_item_path(&user_id, &folder, &item_name);
-
-        match self
-            .client
-            .delete_object()
-            .bucket(&self.settings.s3.bucket_name)
-            .key(s3_location_key)
-            .send()
-            .await
-        {
-            Ok(_) => Ok(()), // If the request succeeds, the object exists
-            Err(e) => Err(AwsError::S3DeletionError(e)), // Wrap the error in Err
-        }
-    }
-
     // Delete an object from a bucket.
     pub async fn remove_video(&self, video: &VideoModel) -> Result<(), AwsError> {
         let s3_key = S3Key::new(&video.video_s3_key);
@@ -516,24 +417,6 @@ impl AwsS3 {
             Ok(_) => Ok(()), // If the request succeeds, the object exists
             Err(e) => Err(AwsError::S3DeletionError(e)), // Wrap the error in Err
         }
-    }
-
-    pub fn create_full_path(&self, key: &S3Key) -> Url {
-        Url::new(format!(
-            "https://{}.s3.{}.amazonaws.com/{}",
-            self.settings.s3.bucket_name,
-            self.settings.s3.region,
-            key.as_ref()
-        ))
-    }
-
-    pub fn create_item_path(&self, id: &Uuid, folder: &S3Folders, item_name: &str) -> String {
-        format!(
-            "{}/{}/{}",
-            id.to_string(),
-            folder.get_folder_str(),
-            item_name.to_string()
-        )
     }
 
     pub fn create_s3_key(

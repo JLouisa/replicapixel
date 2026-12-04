@@ -85,29 +85,32 @@ pub type VideoEntity = videos::Entity;
 
 pub mod join;
 
-/// Database for the tests that need a real one. They are `#[ignore]`d and
-/// change rows, so run them against a throwaway copy, never the dev database:
+/// Database for the tests that need a real one: `database.uri` in
+/// config/test.yaml. They are `#[ignore]`d and change rows, so run them
+/// against a throwaway copy, never the dev database:
 ///
 /// ```text
-/// TEST_DATABASE_URL=postgres://user:pass@localhost:5432/replicapixel_copy_test \
+/// DATABASE_URL=postgres://user:pass@localhost:5432/replicapixel_copy_test \
 ///     cargo test --lib -- --ignored
 /// ```
 #[cfg(test)]
 pub(crate) mod test_db {
+    use loco_rs::environment::Environment;
     use sea_orm::{ConnectOptions, Database, DatabaseConnection};
 
     pub async fn connect() -> DatabaseConnection {
-        let url = std::env::var("TEST_DATABASE_URL")
-            .expect("set TEST_DATABASE_URL to a throwaway copy of the database");
+        let config = Environment::Test.load().expect("load config/test.yaml");
+        let url = config.database.uri;
         let name = url.rsplit('/').next().unwrap_or_default();
+        let name = name.split('?').next().unwrap_or_default();
         assert!(
             name.contains("test"),
-            "refusing to run: the database name in TEST_DATABASE_URL must contain \"test\""
+            "refusing to run on {name}: the test database's name must contain \"test\""
         );
         let mut options = ConnectOptions::new(url);
         options.max_connections(20).sqlx_logging(false);
         Database::connect(options)
             .await
-            .expect("connect to TEST_DATABASE_URL")
+            .expect("connect to the test database")
     }
 }

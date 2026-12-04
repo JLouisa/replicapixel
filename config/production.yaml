@@ -171,9 +171,14 @@ settings:
   fal_ai:
     fal_key: {{ get_env(name="FAL_AI_KEY") }} 
     fal_queue_url: {{ get_env(name="FAL_QUEUE_URL") }}
-    generate_image_url: {{ get_env(name="FAL_GENERATE_IMAGE_URL") }} 
-    training_model_url: {{ get_env(name="FAL_TRAINING_MODEL_URL") }} 
     webhook_url: {{ get_env(name="FAL_WEBHOOK_URL") }}
+    # This site's public address, where fal sends its webhooks. fal cannot reach
+    # localhost: a local server only gets them through a public tunnel set here.
+    webhook_base_url: {{ get_env(name="FAL_WEBHOOK_BASE_URL", default="https://replicapixel.com") }}
+    # Where fal publishes the keys it signs its webhooks with.
+    fal_jwks_url: {{ get_env(name="FAL_WEBHOOK_JWKS_URL", default="https://rest.fal.ai/.well-known/jwks.json") }}
+    # enforce: refuse webhooks that fail the signature check. log: accept and log them.
+    webhook_verify: {{ get_env(name="FAL_WEBHOOK_VERIFY", default="enforce") }}
   website:
     name: {{ get_env(name="NAME") }}
     site: {{ get_env(name="SITE") }}

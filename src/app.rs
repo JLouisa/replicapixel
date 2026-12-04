@@ -19,32 +19,6 @@ use loco_rs::{
 use migration::Migrator;
 use std::path::Path;
 
-// use crate::middleware::i18n::I18n;
-// use axum::Router as AxumRouter;
-
-// use loco_rs::controller::middleware::{self, MiddlewareLayer};
-
-// #[derive(Clone)]
-// pub struct I18nMiddlewareLayer;
-
-// impl MiddlewareLayer for I18nMiddlewareLayer {
-//     fn name(&self) -> &'static str {
-//         "i18n-path-rewriter"
-//     }
-
-//     // This config can be empty as we don't configure it from a file.
-//     fn config(&self) -> serde_json::Result<serde_json::Value> {
-//         Ok(serde_json::json!({}))
-//     }
-
-//     /// This is the key. The `apply` function takes the router and returns
-//     /// a new router wrapped in our middleware.
-//     fn apply(&self, app: AxumRouter<AppContext>) -> Result<AxumRouter<AppContext>> {
-//         // Apply your `tower::Layer` to the router.
-//         Ok(app.layer(I18n::new()))
-//     }
-// }
-
 pub struct App;
 #[async_trait]
 impl Hooks for App {
@@ -132,11 +106,6 @@ impl Hooks for App {
             .await?;
         Ok(())
     }
-
-    // async fn after_routes(router: AxumRouter, _ctx: &AppContext) -> Result<AxumRouter> {
-    //     let router_with_i18n = router.layer(I18n::new());
-    //     Ok(router_with_i18n)
-    // }
 
     #[allow(unused_variables)]
     fn register_tasks(tasks: &mut Tasks) {

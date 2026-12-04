@@ -12,7 +12,7 @@ use crate::{
     },
     service::{
         aws::s3::{AwsS3, S3Key},
-        fal_ai::fal_client::{DurationSeconds, FalAiVideoModel, QueueResponse, WebhookPayload},
+        fal_ai::fal_client::{DurationSeconds, FalModel, QueueResponse},
         redis::redis::{RedisCacheDriver, RedisKey},
     },
     views::videos::{VideoView, VideoViewList},
@@ -68,8 +68,8 @@ impl VideoGenerationTrait for VideoGenRequestParams {
     fn aspect_ratio(&self) -> AspectRatio {
         self.aspect_ratio.to_owned()
     }
-    fn quality_model(&self) -> WebhookPayload {
-        WebhookPayload::Video(FalAiVideoModel::Veo3)
+    fn fal_model(&self) -> FalModel {
+        FalModel::Veo3Fast
     }
     fn process(self, user: &UserModel) -> VideoNew {
         VideoNew {
@@ -91,7 +91,7 @@ impl VideoGenerationTrait for VideoGenRequestParams {
             video_s3_key: AwsS3::init_video_s3_key(&user.pid, &self.pid),
             thumbnail_s3_key: AwsS3::init_thumbnail_s3_key(&user.pid, &self.pid),
             video_url_fal: None,
-            model: self.quality_model(),
+            model: self.fal_model(),
         }
     }
 }
@@ -459,7 +459,7 @@ pub struct VideoNew {
     pub video_url_fal: Option<String>,
     pub video_s3_key: S3Key,
     pub thumbnail_s3_key: S3Key,
-    pub model: WebhookPayload,
+    pub model: FalModel,
 }
 impl VideoNew {
     pub fn cost(&self) -> i32 {
@@ -519,37 +519,6 @@ impl Model {
             .await?
             .ok_or_else(|| ModelError::EntityNotFound);
         video
-    }
-    pub async fn update_fal_video_url_success(
-        self,
-        db: &impl ConnectionTrait,
-    ) -> ModelResult<Model> {
-        self.update_fal_video_url(db, None, Status::Completed).await
-    }
-    pub async fn update_fal_video_url_failed(
-        self,
-        db: &impl ConnectionTrait,
-    ) -> ModelResult<Model> {
-        self.update_fal_video_url(db, None, Status::Failed).await
-    }
-    pub async fn update_fal_video_url_processing(
-        self,
-        db: &impl ConnectionTrait,
-        url: Option<String>,
-    ) -> ModelResult<Model> {
-        self.update_fal_video_url(db, url, Status::Processing).await
-    }
-    async fn update_fal_video_url(
-        self,
-        db: &impl ConnectionTrait,
-        url: Option<String>,
-        status: Status,
-    ) -> ModelResult<Model> {
-        let mut new = ActiveModel::from(self);
-        new.video_url_fal = ActiveValue::set(url);
-        new.status = ActiveValue::set(status);
-        let video = new.update(db).await?;
-        Ok(video)
     }
     pub async fn favorite_video_toggle(self, db: &impl ConnectionTrait) -> ModelResult<Model> {
         let time = chrono::Utc::now().into();

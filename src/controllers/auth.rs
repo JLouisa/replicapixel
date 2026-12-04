@@ -8,7 +8,7 @@ use crate::{
         mailer_options::MailerOptions,
         website::{Website, WebsiteOptions},
     },
-    mailers::{auth::AuthMailer, transaction::CheckoutMailer},
+    mailers::auth::AuthMailer,
     middleware::{cookie::ExtractConsentState, i18nv2::LangEngine},
     models::{
         _entities::{
@@ -17,7 +17,7 @@ use crate::{
         },
         join::user_credits_models::{load_user_and_settings, load_user_credit_training},
         users::{LoginParams, PasswordChangeParams, RegisterParams, UserPid},
-        PlanModel, TransactionModel, UserModel, UserSettingsModel,
+        PlanModel, UserModel, UserSettingsModel,
     },
     service::{
         redis::redis::{RedisCacheDriver, RedisKey},
@@ -149,10 +149,6 @@ pub fn routes() -> Routes {
             post(auth_stripe_register_handler),
         )
     // // .add(routes::Auth::API_CHECK_USER, get(check_user))
-    //// .add("/api/auth/test/welcome", get(test_welcome_mail))
-    //// .add("/api/auth/test/forgot_password", get(test_forgot_password))
-    //// .add("/api/auth/test/magic_link", get(test_magic_link))
-    //// .add("/api/auth/test/transaction", get(test_transaction))
 }
 
 pub struct HxRedirect(String);
@@ -261,20 +257,8 @@ impl AuthError {
     }
 }
 
-async fn load_plan(db: &impl ConnectionTrait, name: &String) -> Result<PlanModel> {
-    let item = PlanModel::find_by_name_string(db, &name).await?;
-    Ok(item)
-}
 async fn load_plan_by_plan_name(db: &DatabaseConnection, name: &PlanNames) -> Result<PlanModel> {
     let item = PlanModel::find_by_name(db, &name).await?;
-    Ok(item)
-}
-// async fn load_plan_pid(db: &DatabaseConnection, pid: &Uuid) -> Result<PlanModel> {
-//     let item = PlanModel::find_by_pid(db, &pid).await?;
-//     Ok(item)
-// }
-async fn load_transaction(db: &impl ConnectionTrait, name: &Uuid) -> Result<TransactionModel> {
-    let item = TransactionModel::find_by_pid(name, db).await?;
     Ok(item)
 }
 async fn load_user(db: &DatabaseConnection, user_pid: &UserPid) -> Result<UserModel> {
@@ -344,61 +328,6 @@ pub struct PasswordMagicParams {
     #[validate(must_match(other = "confirm_password", message = "Passwords do not match"))]
     pub password: String,
     pub confirm_password: String,
-}
-
-#[debug_handler]
-pub async fn test_transaction(
-    State(ctx): State<AppContext>,
-    Extension(website): Extension<Website>,
-) -> Result<impl IntoResponse> {
-    let user_pid = UserPid::new("0aec7a76-c58d-40ba-af47-5c876e310899");
-    let transaction_pid: Uuid = "5cab4986-e126-4747-be50-fd4a210eb535".parse().unwrap();
-    let plan_name_str = "Basic".to_string();
-    let user = load_user(&ctx.db, &user_pid).await?;
-    let plan = load_plan(&ctx.db, &plan_name_str).await?;
-    let transaction = load_transaction(&ctx.db, &transaction_pid).await?;
-
-    let mailer_options = MailerOptions::new()
-        .website(&website)
-        .user(&user.into())
-        .transaction(&transaction.into())
-        .plan(&plan.into());
-
-    CheckoutMailer::send_checkout_completed(&ctx, &mailer_options).await?;
-    Ok((StatusCode::OK).into_response())
-}
-#[debug_handler]
-pub async fn test_welcome_mail(
-    State(ctx): State<AppContext>,
-    Extension(website): Extension<Website>,
-) -> Result<impl IntoResponse> {
-    let user_pid = UserPid::new("0aec7a76-c58d-40ba-af47-5c876e310899");
-    let user = load_user(&ctx.db, &user_pid).await?;
-    let mailer_options = MailerOptions::new().website(&website).into_user(&user);
-    AuthMailer::send_welcome(&ctx, &mailer_options).await?;
-    Ok((StatusCode::OK).into_response())
-}
-#[debug_handler]
-pub async fn test_forgot_password(
-    State(ctx): State<AppContext>,
-    Extension(website): Extension<Website>,
-) -> Result<impl IntoResponse> {
-    let user_pid = UserPid::new("0aec7a76-c58d-40ba-af47-5c876e310899");
-    let user = load_user(&ctx.db, &user_pid).await?;
-    let mailer_options = MailerOptions::new().website(&website).into_user(&user);
-    AuthMailer::forgot_password(&ctx, &mailer_options).await?;
-    Ok((StatusCode::OK).into_response())
-}
-#[debug_handler]
-pub async fn test_magic_link(
-    State(ctx): State<AppContext>,
-    Extension(website): Extension<Website>,
-) -> Result<impl IntoResponse> {
-    let user_pid = UserPid::new("0aec7a76-c58d-40ba-af47-5c876e310899");
-    let user = load_user(&ctx.db, &user_pid).await?;
-    let mailer_options = MailerOptions::new().website(&website).into_user(&user);
-    AuthMailer::send_magic_link(&ctx, &mailer_options).await?;
-    Ok((StatusCode::OK).into_response())
 }
 
 #[debug_handler]

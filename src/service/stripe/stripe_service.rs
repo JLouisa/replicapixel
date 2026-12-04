@@ -15,7 +15,6 @@ use crate::models::{
 
 use stripe::{CheckoutSessionPaymentStatus, Event, EventObject, EventType};
 use thiserror::Error;
-use tracing::error;
 
 #[derive(Debug, Error)]
 pub enum StripeServiceError {
