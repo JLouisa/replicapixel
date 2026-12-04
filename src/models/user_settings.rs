@@ -26,14 +26,6 @@ impl ActiveModelBehavior for ActiveModel {
 
 // implement your read-oriented logic here
 impl Model {
-    // pub fn update(&self, item: &mut ActiveModel) {
-    //     item.id = Set(self.id);
-    //     item.user_id = Set(self.user_id.clone());
-    //     item.enable_notification_email = Set(self.enable_notification_email.clone());
-    //     item.enable_marketing_email = Set(self.enable_marketing_email.clone());
-    //     item.language = Set(self.language.clone());
-    //     item.theme = Set(self.theme.clone());
-    // }
     pub async fn load_item(&self, db: &impl ConnectionTrait) -> Result<Self> {
         let item = Entity::find_by_id(self.id).one(db).await?;
         item.ok_or_else(|| Error::NotFound).map(|item| item.into())

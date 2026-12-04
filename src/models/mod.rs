@@ -55,9 +55,6 @@ pub type StripeEventActiveModel = handled_stripe_events::ActiveModel;
 pub type StripeEventsEntity = handled_stripe_events::Entity;
 
 pub mod handled_fal_events;
-pub type FalEventModel = handled_fal_events::Model;
-pub type FalEventActiveModel = handled_fal_events::ActiveModel;
-pub type FalEventsEntity = handled_fal_events::Entity;
 
 pub mod notification;
 pub type NotificationActiveModel = notification::ActiveModel;

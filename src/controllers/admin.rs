@@ -224,37 +224,6 @@ pub async fn admin_packs_img(
     Ok(view_output.into_response())
 }
 
-// #[debug_handler]
-// pub async fn add_pack_translate(
-//     auth: auth::JWT,
-//     State(ctx): State<AppContext>,
-//     ViewEngine(v): ViewEngine<TeraView>,
-//     Json(form): Json<AdminPackTranslatedPayload>,
-// ) -> Result<impl IntoResponse> {
-//     let user_pid = UserPid::new(&auth.claims.pid);
-//     let user = load_user(&ctx.db, &user_pid).await?;
-//     if user.role != Role::Admin {
-//         return Ok(Redirect::to("/login").into_response());
-//     }
-
-//     dbg!(&form);
-//     let language = form.language.clone();
-//     // let form = form.save(&ctx.db).await?;
-//     let pack: crate::models::packs::Model = load_pack_one_by_id(&ctx.db, &form.pack_id).await?;
-//     let admin_routes = AdminRoutes::init();
-//     let is_successfully_updated = false;
-//     let view_output = views::admin::packs_form_edit_partial_translated(
-//         v,
-//         &form.into(),
-//         &user.into(),
-//         &admin_routes,
-//         &language,
-//         &pack.into(),
-//         is_successfully_updated,
-//     )?;
-//     Ok(view_output.into_response())
-// }
-
 #[debug_handler]
 pub async fn add_pack(
     auth: auth::JWT,

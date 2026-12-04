@@ -149,87 +149,12 @@ impl From<PlanDomainList> for PricingViewList {
         Self(list.0.into_iter().map(PricingView::from).collect())
     }
 }
-// impl PricingViewList {
-//     pub fn mock_plans() -> Self {
-//         let list = vec![
-//             PricingView::basic(),
-//             PricingView::premium(),
-//             PricingView::max(),
-//         ];
 
-//         Self(list)
-//     }
-// }
 impl Default for PricingViewList {
     fn default() -> Self {
         Self(vec![])
     }
 }
 impl PricingView {
-    // pub fn mock_plans() -> PricingViewList {
-    //     let list = vec![
-    //         PricingView::basic(),
-    //         PricingView::premium(),
-    //         PricingView::max(),
-    //     ];
 
-    //     PricingViewList(list)
-    // }
-    // pub fn basic() -> Self {
-    //     Self {
-    //         pid: Uuid::parse_str("cd08b105-5880-4fd1-872a-acf711a5b8ef").unwrap(),
-    //         plan_name: PlanNames::Basic,
-    //         price: 9.99,
-    //         credit_amount: 50,
-    //         model_amount: 1,
-    //         currency: Currency::default(),
-    //         subtitle: "For individuals & testing".to_owned(),
-    //         features: Some(vec![
-    //             Feature::new("No monthly subscription!".to_owned()),
-    //             Feature::new("Use any photo pack".to_owned()),
-    //             Feature::new("No Watermarked photos".to_owned()),
-    //             Feature::new("24/7 Support".to_owned()),
-    //         ]),
-    //         cta: "Choose Basic".to_owned(),
-    //         is_popular: false,
-    //     }
-    // }
-    // pub fn premium() -> Self {
-    //     Self {
-    //         pid: Uuid::parse_str("af12e69f-f7e6-4628-b2bd-41ca3489d3af").unwrap(),
-    //         plan_name: PlanNames::Premium,
-    //         price: 39.99,
-    //         credit_amount: 250,
-    //         model_amount: 7,
-    //         currency: Currency::default(),
-    //         subtitle: "For creators & small teams".to_owned(),
-    //         features: Some(vec![
-    //             Feature::new("No monthly subscription!".to_owned()),
-    //             Feature::new("Use any photo pack".to_owned()),
-    //             Feature::new("No Watermarked photos".to_owned()),
-    //             Feature::new("24/7 Support".to_owned()),
-    //         ]),
-    //         cta: "Choose Premium".to_owned(),
-    //         is_popular: true,
-    //     }
-    // }
-    // pub fn max() -> Self {
-    //     Self {
-    //         pid: Uuid::parse_str("cd1c6ed7-7a24-4b53-840b-23c81bcc0f4c").unwrap(),
-    //         plan_name: PlanNames::Max,
-    //         price: 99.99,
-    //         credit_amount: 1100,
-    //         model_amount: 16,
-    //         currency: Currency::default(),
-    //         subtitle: "For agencies & heavy users".to_owned(),
-    //         features: Some(vec![
-    //             Feature::new("No monthly subscription!".to_owned()),
-    //             Feature::new("Use any photo pack".to_owned()),
-    //             Feature::new("No Watermarked photos".to_owned()),
-    //             Feature::new("24/7 Support".to_owned()),
-    //         ]),
-    //         cta: "Choose Max".to_owned(),
-    //         is_popular: false,
-    //     }
-    // }
 }

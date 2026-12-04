@@ -1,21 +1,14 @@
-use async_trait::async_trait;
 use aws_sdk_s3 as s3;
 use aws_sdk_s3::config::BehaviorVersion;
 use aws_sdk_s3::operation::delete_object::DeleteObjectError;
 use aws_sdk_s3::operation::head_object::HeadObjectError;
-use aws_sdk_s3::primitives::ByteStream;
-use bytes::Bytes;
 use cuid2;
-use derive_more::Constructor;
-use loco_rs::storage::drivers::{GetResponse, StoreDriver, UploadResponse};
-use loco_rs::storage::{StorageError, StorageResult};
 use s3::config::{Credentials, Region};
 use s3::error::SdkError;
 use s3::operation::put_object::PutObjectError;
 use s3::presigning::{PresigningConfig, PresigningConfigError};
 use s3::Client;
 use serde::{Deserialize, Serialize};
-use std::path::Path;
 use std::time::Duration;
 use thiserror::Error;
 use tokio::join;
@@ -73,28 +66,6 @@ impl S3Folders {
             S3Folders::Zip => ".zip".to_string(),
             S3Folders::Website => ".html".to_string(),
             S3Folders::Documents => ".pdf".to_string(),
-        }
-    }
-}
-
-#[derive(Debug, Clone, Constructor)]
-pub struct AwsS3Response {
-    pub e_tag: Option<String>,
-    pub version: Option<String>,
-}
-impl From<AwsS3Response> for UploadResponse {
-    fn from(value: AwsS3Response) -> UploadResponse {
-        Self {
-            e_tag: value.e_tag,
-            version: value.version,
-        }
-    }
-}
-impl From<&AwsS3Response> for UploadResponse {
-    fn from(value: &AwsS3Response) -> UploadResponse {
-        Self {
-            e_tag: value.e_tag.clone(),
-            version: value.version.clone(),
         }
     }
 }
@@ -238,24 +209,6 @@ impl AwsS3 {
     }
     pub fn region(&self) -> &String {
         &self.settings.s3.region
-    }
-    async fn direct_upload_base(
-        &self,
-        key: &str,
-        bytes: ByteStream,
-        _content_type: &str,
-    ) -> Result<AwsS3Response, AwsError> {
-        let response = self
-            .client
-            .put_object()
-            .bucket(&self.settings.s3.bucket_name)
-            .key(key)
-            .body(bytes)
-            // .content_type(content_type)
-            .send()
-            .await?;
-        let response = AwsS3Response::new(response.e_tag, response.version_id);
-        Ok(response)
     }
     // Generate a presigned URL
     pub async fn auto_upload_img_presigned_url(&self, image: &ImageView) -> Result<Url, AwsError> {
@@ -468,89 +421,5 @@ impl AwsS3 {
             .collect::<String>()
             .replace(' ', "-");
         format!("{}.mp4", title_str)
-    }
-}
-
-#[async_trait]
-impl StoreDriver for AwsS3 {
-    async fn upload(&self, path: &Path, content: &Bytes) -> StorageResult<UploadResponse> {
-        let path = path.to_string_lossy().to_string();
-        let aws = self
-            .direct_upload_base(&path, content.clone().into(), "image/jpeg")
-            .await
-            .map_err(|e| StorageError::StoreNotFound(e.to_string()))?;
-        Ok(aws.into())
-    }
-    async fn get(&self, path: &Path) -> StorageResult<GetResponse> {
-        let path = path.to_string_lossy().to_string();
-        tracing::warn!(
-            "S3 get() not implemented — this driver only supports upload: {}",
-            path
-        );
-        Err(StorageError::Any(
-            "get() is not implemented for this storage driver".into(),
-        ))
-        //     let output = self
-        //         .client
-        //         .get_object()
-        //         .bucket(&self.settings.s3.bucket_name)
-        //         .key(&key)
-        //         .send()
-        //         .await
-        //         .map_err(|err| StorageError::StoreNotFound(format!("S3 get_object error: {}", err)))?;
-
-        //     let stream = output.body; // ByteStream from AWS SDK
-        //     let reader = stream.into_async_read(); // Convert to AsyncRead
-
-        //     // Convert into `opendal::Reader`-like type using a wrapper if needed
-        //     // But since Loco's `GetResponse` expects `opendal::Reader`, you need to adapt or reimplement
-        //     // For now, wrap in your custom reader type (simplified version):
-
-        //     let reader = GetResponse::new(reader); // pseudo, adjust if needed
-        //     Ok(GetResponse::new(reader))
-    }
-    async fn delete(&self, path: &Path) -> StorageResult<()> {
-        let path = path.to_string_lossy().to_string();
-        let removed = self
-            .remove_object_s3_key(&S3Key::new(path))
-            .await
-            .map_err(|e| StorageError::StoreNotFound(e.to_string()));
-        removed
-    }
-    async fn rename(&self, from: &Path, to: &Path) -> StorageResult<()> {
-        self.copy(from, to).await?;
-        self.delete(from).await?;
-        Ok(())
-    }
-    async fn copy(&self, from: &Path, to: &Path) -> StorageResult<()> {
-        let source_key = from.to_string_lossy();
-        let destination_key = to.to_string_lossy();
-
-        let copy_source = format!("{}/{}", self.settings.s3.bucket_name, source_key);
-
-        self.client
-            .copy_object()
-            .bucket(&self.settings.s3.bucket_name)
-            .copy_source(copy_source)
-            .key(destination_key.to_string())
-            .send()
-            .await
-            .map_err(|e| {
-                StorageError::StoreNotFound(format!(
-                    "Failed to copy object from '{}' to '{}': {}",
-                    source_key, destination_key, e
-                ))
-            })?;
-
-        Ok(())
-    }
-    async fn exists(&self, path: &Path) -> StorageResult<bool> {
-        let path = path.to_string_lossy().to_string();
-        let key = S3Key::new(path);
-        let boolean = match self.check_object_exists(&key).await {
-            Ok(bool) => bool,
-            Err(e) => return Err(StorageError::StoreNotFound(e.to_string())),
-        };
-        Ok(boolean)
     }
 }

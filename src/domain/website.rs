@@ -325,46 +325,6 @@ impl WebImages {
         }
         let gallery = WebGallery::from_images(&gallery_images);
 
-        //     String::from("https://d2npyy9ae7osp9.cloudfront.net/gallery/nature-hero.webp"),
-        //     String::from("https://d2npyy9ae7osp9.cloudfront.net/gallery/corporate-headshot.webp"),
-        //     String::from("https://d2npyy9ae7osp9.cloudfront.net/gallery/mma-fe.webp"),
-        //     String::from("https://d2npyy9ae7osp9.cloudfront.net/gallery/wife1.webp"),
-        //     String::from("https://d2npyy9ae7osp9.cloudfront.net/gallery/street-fighter.webp"),
-        //     String::from("https://d2npyy9ae7osp9.cloudfront.net/gallery/nature3.webp"),
-        // ];
-        // let web_images1 = vec![
-        //     String::from("https://d2npyy9ae7osp9.cloudfront.net/gallery/nature2.webp"),
-        //     String::from("https://d2npyy9ae7osp9.cloudfront.net/packs/cosplay/f193a28b-83e3-4a1c-b13e-3637acb85c84.webp"),
-        //     String::from("https://d2npyy9ae7osp9.cloudfront.net/packs/sexy+halloween/e5557da7-416a-466c-a5a7-bf7232232ee3.webp"),
-        //     String::from("https://d2npyy9ae7osp9.cloudfront.net/gallery/cosplay1-small.webp"),
-        //     String::from("https://d2npyy9ae7osp9.cloudfront.net/gallery/machina2.webp"),
-        //     String::from("https://d2npyy9ae7osp9.cloudfront.net/gallery/cosplay2-small.webp"),
-        // ];
-        // let web_images2 = vec![
-        //     String::from("https://d2npyy9ae7osp9.cloudfront.net/packs/cosplay/a97bb59a-be4f-4b3f-92b5-e8c25a03e361.webp"),
-        //     String::from("https://d2npyy9ae7osp9.cloudfront.net/gallery/machina1.webp"),
-        //     String::from("https://d2npyy9ae7osp9.cloudfront.net/gallery/angel.webp"),
-        //     String::from("https://d2npyy9ae7osp9.cloudfront.net/packs/cosplay/f193a28b-83e3-4a1c-b13e-3637acb85c84.webp"),
-        //     String::from("https://d2npyy9ae7osp9.cloudfront.net/gallery/emo-girl.webp"),
-        //     String::from("https://d2npyy9ae7osp9.cloudfront.net/gallery/blackwidow.webp"),
-        // ];
-        // let web_images3 = vec![
-        //     String::from("https://d2npyy9ae7osp9.cloudfront.net/packs/sexy+halloween/a22ec84c-dcd7-4cbd-b872-1963aa140355.webp"),
-        //     String::from("https://d2npyy9ae7osp9.cloudfront.net/packs/cosplay/53d42133-d8be-47a8-863b-1a489b2a736e.webp"),
-        //     String::from("https://d2npyy9ae7osp9.cloudfront.net/gallery/nature1.webp"),
-        //     String::from("https://d2npyy9ae7osp9.cloudfront.net/gallery/dracula-wife.webp"),
-        //     String::from("https://d2npyy9ae7osp9.cloudfront.net/gallery/cosplay3.webp"),
-        //     String::from("https://d2npyy9ae7osp9.cloudfront.net/gallery/model-show.webp"),
-        // ];
-        // let web_images4 = vec![
-        //     String::from("https://d2npyy9ae7osp9.cloudfront.net/packs/spiritual/e1ee3b51-53a0-4254-9a09-8d734ea7195a.webp"),
-        //     String::from("https://d2npyy9ae7osp9.cloudfront.net/gallery/easter1.webp"),
-        //     String::from("https://d2npyy9ae7osp9.cloudfront.net/gallery/model-makeup.webp"),
-        //     String::from("https://d2npyy9ae7osp9.cloudfront.net/gallery/white-dress.webp"),
-        //     String::from("https://d2npyy9ae7osp9.cloudfront.net/gallery/model-closeup.webp"),
-        //     String::from("https://d2npyy9ae7osp9.cloudfront.net/packs/sexy+halloween/f861732f-79ed-4c0d-904d-c43b714807c8.webp"),
-        // ];
-
         // https://replicapixel-web.s3.eu-central-1.amazonaws.com/packs/nature/1f53550f-7e56-48a4-a730-8e1319d95ab9.webp
         // https://replicapixel-web.s3.eu-central-1.amazonaws.com/packs/sexy-nurse/352c6b59-3e21-43fe-b8a7-c2c6ebcf5a33.webp
 

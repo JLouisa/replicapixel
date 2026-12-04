@@ -82,69 +82,8 @@ pub async fn load_user_one_training_model_one_pack(
     Ok((user, training_model, pack))
 }
 
-// pub async fn load_user_and_one_pack(
-//     db: &DatabaseConnection,
-//     pid_uuid: &UserPid,
-//     pid_uuid_pack: &Uuid,
-// ) -> Result<(UserModel, PackModel), JoinError> {
-//     let pid_uuid = Uuid::parse_str(&pid_uuid.as_ref())?;
-
-//     // Get user first
-//     let user = UserEntity::find()
-//         .filter(users::Column::Pid.eq(pid_uuid))
-//         .one(db)
-//         .await?
-//         .ok_or(JoinError::UserNotFound(pid_uuid.to_string()))?;
-
-//     // Then get pack
-//     let pack = PackEntity::find()
-//         .filter(pack_entity::Column::Pid.eq(*pid_uuid_pack))
-//         .one(db)
-//         .await?
-//         .ok_or(JoinError::PackNotFound(pid_uuid_pack.to_string()))?;
-
 //     Ok((user, pack))
 // }
-
-// pub async fn load_user_one_training_model_one_pack(
-//     db: &DatabaseConnection,
-//     pid_uuid: &UserPid,
-//     pid_uuid_pack: &Uuid,
-//     training_model_id: &Uuid,
-// ) -> Result<(UserModel, TrainingModelModel, PackModel), JoinError> {
-//     let user_pid = Uuid::parse_str(pid_uuid.as_ref())?;
-
-//     // First check if user exists
-//     let user_exists = UserEntity::find()
-//         .filter(users::Column::Pid.eq(user_pid))
-//         .count(db)
-//         .await
-//         .map_err(JoinError::Database)?
-//         > 0;
-
-//     if !user_exists {
-//         return Err(JoinError::UserNotFound(user_pid.to_string()));
-//     }
-
-//     // Then get user and training model
-//     let (user, training_model) = UserEntity::find()
-//         .filter(users::Column::Pid.eq(user_pid))
-//         .join(JoinType::InnerJoin, users::Relation::TrainingModels.def())
-//         .filter(training_models::Column::Pid.eq(*training_model_id))
-//         .select_also(training_models::Entity)
-//         .one(db)
-//         .await
-//         .map_err(JoinError::Database)?
-//         .and_then(|(user, model)| model.map(|m| (user, m)))
-//         .ok_or(JoinError::ModelNotFound(training_model_id.to_string()))?;
-
-//     // Finally get pack
-//     let pack = PackEntity::find()
-//         .filter(pack_entity::Column::Pid.eq(*pid_uuid_pack))
-//         .one(db)
-//         .await
-//         .map_err(JoinError::Database)?
-//         .ok_or_else(|| JoinError::PackNotFound(pid_uuid_pack.to_string()))?;
 
 //     Ok((user, training_model, pack))
 // }

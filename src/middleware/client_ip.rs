@@ -49,12 +49,6 @@ where
 // #[derive(Debug, Clone)]
 // pub struct ClientIp(pub String);
 
-// impl<S> FromRequestParts<S> for ClientIp
-// where
-//     S: Send + Sync,
-// {
-//     type Rejection = Infallible;
-
 //     async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Self::Rejection> {
 //         let ip = parts
 //             .headers
@@ -80,7 +74,3 @@ where
 //                     .map(|s| s.trim().to_string())
 //             })
 //             .unwrap_or_else(|| "unknown".to_string());
-
-//         Ok(ClientIp(ip))
-//     }
-// }

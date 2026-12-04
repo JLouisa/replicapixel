@@ -61,32 +61,6 @@ pub struct StripeUrls {
     pub stripe_return_url: Url,
 }
 
-// #[derive(Deserialize, Debug, Clone)]
-// pub struct StripeProductsId {
-//     basic: String,
-//     premium: String,
-//     max: String,
-// }
-
-// #[derive(Deserialize, Debug, Constructor, Clone)]
-// pub struct StripeProducts {
-//     basic: PriceId,
-//     premium: PriceId,
-//     max: PriceId,
-// }
-// impl StripeProducts {
-//     fn get_price_id(&self, plan: &PlanNames) -> PriceId {
-//         match plan {
-//             PlanNames::Basic => self.basic.clone(),
-//             PlanNames::Premium => self.premium.clone(),
-//             PlanNames::Max => self.max.clone(),
-//             PlanNames::BasicPlus => self.basic.clone(),
-//             PlanNames::PremiumPlus => self.premium.clone(),
-//             PlanNames::MaxPlus => self.max.clone(),
-//         }
-//     }
-// }
-
 #[derive(Debug, Serialize, Clone, Constructor, AsRef, From)]
 pub struct StripePublishableKey(String);
 
@@ -104,13 +78,6 @@ impl StripeClient {
         let client = stripe::Client::new(&settings.stripe_secret_key);
         let stripe_publishable_key: StripePublishableKey =
             StripePublishableKey(String::from(&settings.stripe_publishable_key));
-        // let stripe_products = StripeProducts {
-        //     basic: PriceId::from_str(&settings.stripe_products.basic)
-        //         .expect("Invalid Price ID Basic"),
-        //     premium: PriceId::from_str(&settings.stripe_products.premium)
-        //         .expect("Invalid Price ID Premium"),
-        //     max: PriceId::from_str(&settings.stripe_products.max).expect("Invalid Price ID Max"),
-        // };
         let stripe_url = StripeUrls {
             stripe_success_url: Url::new(format!(
                 "{}{}{}?session_id={{CHECKOUT_SESSION_ID}}",

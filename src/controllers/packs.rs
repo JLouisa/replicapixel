@@ -257,17 +257,6 @@ pub async fn show_pack(
     };
     let pack_images = pack.create_item_groups();
 
-    // if !cfg!(debug_assertions) && user.is_some() {
-    //     let user_model = UserModel::find_by_pid_uuid(&ctx.db, user.clone().unwrap().pid).await?;
-    //     let user_data = UserData::new(&user_model);
-    //     let meta = EventData::page_view().set_user_data(&user_data);
-    //     let worker_arg =
-    //         MetaConversionApiWorkerArgs::new(meta, website.website_basic_info.meta_pixel.clone());
-    //     if let Err(e) = MetaConversionApiWorker::perform_later(&ctx, worker_arg).await {
-    //         tracing::warn!("⚠️ Failed to queue MetaConversionApiWorker: {e}");
-    //     }
-    // }
-
     let website_options = WebsiteOptions::new()
         .website(&website)
         .language(&lang)
@@ -322,17 +311,6 @@ pub async fn show_pack_partial(
         },
     };
     let pack_images = pack.create_item_groups();
-
-    // if !cfg!(debug_assertions) && user.is_some() {
-    //     let user_model = UserModel::find_by_pid_uuid(&ctx.db, user.clone().unwrap().pid).await?;
-    //     let user_data = UserData::new(&user_model);
-    //     let meta = EventData::page_view().set_user_data(&user_data);
-    //     let worker_arg =
-    //         MetaConversionApiWorkerArgs::new(meta, website.website_basic_info.meta_pixel.clone());
-    //     if let Err(e) = MetaConversionApiWorker::perform_later(&ctx, worker_arg).await {
-    //         tracing::warn!("⚠️ Failed to queue MetaConversionApiWorker: {e}");
-    //     }
-    // }
 
     let website_options = WebsiteOptions::new()
         .website(&website)

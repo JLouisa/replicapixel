@@ -59,17 +59,6 @@ impl Hooks for App {
         ])
     }
 
-    // async fn before_routes(_ctx: &AppContext) -> Result<AxumRouter<AppContext>> {
-    //     let router = AxumRouter::new().layer(I18n::new());
-    //     Ok(router)
-    // }
-
-    // fn middlewares(ctx: &AppContext) -> Vec<Box<dyn MiddlewareLayer>> {
-    //     let mut default_stack = middleware::default_middleware_stack(ctx);
-    //     default_stack.push(Box::new(I18nMiddlewareLayer));
-    //     default_stack
-    // }
-
     fn routes(_ctx: &AppContext) -> AppRoutes {
         let mut routes = AppRoutes::with_default_routes()
             .add_route(controllers::video::routes())
@@ -122,13 +111,6 @@ impl Hooks for App {
         Ok(())
     }
 
-    // async fn after_context(ctx: AppContext) -> Result<AppContext> {
-    //     Ok(AppContext {
-    //         cache: cache::Cache::new(cache::drivers::inmem::new()).into(),
-    //         storage: Storage::single(storage::drivers::local::new_with_prefix("storage")?).into(),
-    //         ..ctx
-    //     })
-    // }
     async fn after_context(ctx: AppContext) -> Result<AppContext> {
         use loco_rs::cache;
         use loco_rs::storage;

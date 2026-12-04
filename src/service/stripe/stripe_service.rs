@@ -44,31 +44,6 @@ pub enum StripeServiceError {
     JoinError(#[from] JoinError),
 }
 
-// async fn update_txn_completed(
-//     item: TransactionModel,
-//     db: &impl ConnectionTrait,
-// ) -> Result<TransactionModel> {
-//     let item = TransactionModel::status_completed(item, db).await?;
-//     Ok(item)
-// }
-// async fn update_txn_failed(
-//     item: TransactionModel,
-//     db: &impl ConnectionTrait,
-// ) -> Result<TransactionModel> {
-//     let item = TransactionModel::status_failed(item, db).await?;
-//     Ok(item)
-// }
-// async fn load_txn_webhook(
-//     pid: &uuid::Uuid,
-//     db: &impl ConnectionTrait,
-// ) -> Result<Option<TransactionModel>> {
-//     let item = TransactionModel::find_by_pid_webhook(&pid, db).await?;
-//     Ok(item)
-// }
-// async fn load_credits(id: i32, db: &impl ConnectionTrait) -> Result<UserCreditModel> {
-//     let item = UserCreditModel::find_by_user_id(db, id).await?;
-//     Ok(item)
-// }
 async fn load_hse(id: &str, db: &impl ConnectionTrait) -> Result<StripeEventModel> {
     let item = StripeEventModel::find_by_session_id(id, db).await?;
     Ok(item)
@@ -114,13 +89,6 @@ async fn extract_and_process_metadata(
         tracing::error!("Webhook {}: Missing metadata", &session.id);
         loco_rs::Error::BadRequest("Missing metadata".into())
     })?;
-
-    // let plan_pid_str = metadata.get("plan_pid").ok_or_else(|| {
-    //     tracing::error!("Webhook {}: Missing plan_pid in metadata", &session.id);
-    //     loco_rs::Error::BadRequest("Missing plan_pid".into())
-    // })?;
-    // let plan_pid_uuid = Uuid::parse_str(&plan_pid_str)?;
-    // let plan = load_plan_pid(db_txn, &plan_pid_uuid).await?;
 
     //Todo - replace later with ^^
     let plan = if let Some(plan_pid_str) = metadata.get("plan_pid") {

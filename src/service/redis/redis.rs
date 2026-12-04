@@ -323,29 +323,6 @@ impl RedisCacheDriver {
 //     ctx: &AppContext,
 //     cache: &RedisCacheDriver,
 
-// ) -> CacheResult<WebImages> {
-//     let video = Webvideo::web_video(&ctx.db, lang, &cache).await;
-//     match serde_json::to_string(&video) {
-//         Ok(serialized) => {
-//             if let Err(e) = ctx
-//                 .cache
-//                 .insert_with_expiry(
-//                     &key.to_key(),
-//                     &serialized,
-//                     Duration::from_secs(WEB_video_TTL_SECONDS),
-//                 )
-//                 .await
-//             {
-//                 tracing::error!("Failed to write web video to cache: {}", e);
-//             }
-//         }
-//         Err(e) => {
-//             tracing::error!("Failed to serialize web video: {}", e);
-//         }
-//     }
-//     Ok(video)
-// }
-
 async fn fetch_and_cache_web_images(
     ctx: &AppContext,
     lang: &Language,

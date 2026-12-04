@@ -137,30 +137,6 @@ impl RegisterParams {
             validate.push(String::from("Password cannot be longer than 30 characters"));
         }
 
-        // let has_uppercase = trimmed_password.chars().any(|c| c.is_ascii_uppercase());
-        // let has_lowercase = trimmed_password.chars().any(|c| c.is_ascii_lowercase());
-        // let has_digit = trimmed_password.chars().any(|c| c.is_ascii_digit());
-        // let has_special = trimmed_password.chars().any(|c| !c.is_ascii_alphanumeric());
-
-        // if !has_uppercase {
-        //     validate.push(String::from(
-        //         "Password must contain at least one uppercase letter",
-        //     ));
-        // }
-        // if !has_lowercase {
-        //     validate.push(String::from(
-        //         "Password must contain at least one lowercase letter",
-        //     ));
-        // }
-        // if !has_digit {
-        //     validate.push(String::from("Password must contain at least one digit"));
-        // }
-        // if !has_special {
-        //     validate.push(String::from(
-        //         "Password must contain at least one special character",
-        //     ));
-        // }
-
         validate
     }
     pub fn validate_password_confirm(&self) -> Vec<String> {

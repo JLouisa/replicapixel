@@ -830,26 +830,6 @@ async fn current(auth: auth::JWT, State(ctx): State<AppContext>) -> Result<Respo
 ///    If invalid or expired, an unauthorized response is returned.
 ///
 /// This flow enhances security by avoiding traditional passwords and providing a seamless login experience.
-// async fn magic_link(
-//     State(ctx): State<AppContext>,
-//     Extension(website): Extension<Website>,
-//     Json(params): Json<MagicLinkParams>,
-// ) -> Result<Response> {
-//     let email_regex = get_allow_email_domain_re();
-//     if !email_regex.is_match(&params.email) {
-//         tracing::debug!(
-//             email = params.email,
-//             "The provided email is invalid or does not match the allowed domains"
-//         );
-//         return bad_request("invalid request");
-//     }
-
-//     let Ok(user) = users::Model::find_by_email(&ctx.db, &params.email).await else {
-//         // we don't want to expose our users email. if the email is invalid we still
-//         // returning success to the caller
-//         tracing::debug!(email = params.email, "user not found by email");
-//         return format::empty_json();
-//     };
 
 //     let user = user.into_active_model().create_magic_link(&ctx.db).await?;
 
@@ -858,24 +838,9 @@ async fn current(auth: auth::JWT, State(ctx): State<AppContext>) -> Result<Respo
 //     format::empty_json()
 // }
 
-// /// Verifies a magic link token and authenticates the user.
-// async fn magic_link_verify(
-//     Path(token): Path<String>,
-//     State(ctx): State<AppContext>,
-// ) -> Result<Response> {
-//     let Ok(user) = users::Model::find_by_magic_token(&ctx.db, &token).await else {
-//         // we don't want to expose our users email. if the email is invalid we still
-//         // returning success to the caller
-//         return unauthorized("unauthorized!");
-//     };
-
 //     let user = user.into_active_model().clear_magic_link(&ctx.db).await?;
 
 //     let jwt_secret = ctx.config.get_jwt_config()?;
-
-//     let token = user
-//         .generate_jwt(&jwt_secret.secret, jwt_secret.expiration)
-//         .or_else(|_| unauthorized("unauthorized!"))?;
 
 //     format::json(LoginResponse::new(&user, &token))
 // }
@@ -1048,14 +1013,6 @@ async fn api_forgot(
     LangEngine(lang): LangEngine,
     Json(params): Json<ForgotParams>,
 ) -> Result<impl IntoResponse> {
-    // let email_regex = get_allow_email_domain_re();
-    // if !email_regex.is_match(&params.email) {
-    //     tracing::warn!(
-    //         email = params.email,
-    //         "The provided email is invalid or does not match the allowed domains"
-    //     );
-    //     return views::auth::forgot(&v);
-    // }
     let website_options = WebsiteOptions::new().language(&lang);
     match params.validate() {
         Ok(()) => {}

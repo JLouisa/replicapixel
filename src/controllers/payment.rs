@@ -455,15 +455,6 @@ pub async fn payment_home_partial(
     views::payment::payment_home_partial(v, &website_options)
 }
 
-// ===================== Embedded Code ======================
-// async fn checkout_return_handler(
-//     Extension(website): Extension<Website>,
-//     ViewEngine(v): ViewEngine<TeraView>,
-// ) -> Result<impl IntoResponse> {
-//     tracing::error!("User successfully completed payment process.");
-//     views::payment::return_session(v, &website)
-// }
-
 // async fn checkout_partial_handler(
 //     Path((pid, plan)): Path<(Uuid, PlanNames)>,
 //     Extension(website): Extension<Website>,
@@ -491,24 +482,6 @@ pub async fn payment_home_partial(
 //     );
 //     let _transaction = save_txn(&ctx.db, &transaction).await?;
 
-//     let secret = match stripe_checkout.client_secret {
-//         Some(secret) => secret,
-//         None => {
-//             return Err(loco_rs::Error::Message(
-//                 "Unable to create checkout session".to_string(),
-//             ));
-//         }
-//     };
-
-//     let secret = ClientSecret::new(secret);
-//     views::payment::checkout_session_partial(
-//         v,
-//         &website,
-//         &stripe_client.stripe_publishable_key,
-//         secret,
-//     )
-// }
-
 // async fn checkout_handler(
 //     Path((pid, plan)): Path<(Uuid, PlanNames)>,
 //     Extension(website): Extension<Website>,
@@ -535,54 +508,3 @@ pub async fn payment_home_partial(
 //         stripe_checkout.id.to_string(),
 //     );
 //     let _transaction = save_txn(&ctx.db, &transaction).await?;
-
-//     let secret = match stripe_checkout.client_secret {
-//         Some(secret) => secret,
-//         None => {
-//             return Err(loco_rs::Error::Message(
-//                 "Unable to create checkout session".to_string(),
-//             ));
-//         }
-//     };
-
-//     let secret = ClientSecret::new(secret);
-//     views::payment::checkout_session(v, &website, &stripe_client.stripe_publishable_key, secret)
-// }
-
-// #[debug_handler]
-// pub async fn create_checkout_session_handler(
-//     Extension(stripe_client): Extension<StripeClient>,
-//     State(ctx): State<AppContext>,
-// ) -> Result<impl IntoResponse> {
-//     let user_pid = UserPid::new("ab5e796c-a2cd-458e-ad6b-c3a898f44bd1");
-//     let user = load_user(&ctx.db, &user_pid).await?;
-//     let plan = PlanNames::Basic;
-//     let plan = load_plan(&ctx.db, &plan).await?;
-//     let transaction_id = uuid::Uuid::new_v4();
-//     let stripe_checkout = CheckoutSessionBuilder::new(&stripe_client, &ctx.db)
-//         .user(&user)
-//         .plan(&plan.plan_name)
-//         .transaction_id(&transaction_id)
-//         .build()
-//         .await?;
-//     let transaction = TransactionDomain::new(
-//         transaction_id,
-//         &user,
-//         plan,
-//         stripe_checkout.currency.clone(),
-//         stripe_checkout.id.to_string(),
-//     );
-//     let _transaction = save_txn(&ctx.db, &transaction).await?;
-
-//     let secret = match stripe_checkout.client_secret {
-//         Some(secret) => secret,
-//         None => {
-//             return Err(loco_rs::Error::Message(
-//                 "Unable to create checkout session".to_string(),
-//             ));
-//         }
-//     };
-
-//     let secret = ClientSecret::new(secret);
-//     format::json(secret)
-// }
