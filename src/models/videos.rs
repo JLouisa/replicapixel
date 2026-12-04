@@ -683,5 +683,38 @@ impl ActiveModel {
         Ok(self.update(db).await?)
     }
 }
-// implement your custom finders, selectors oriented logic here
-impl Entity {}
+impl Entity {
+    /// Records the outcome of fal's webhook: the video URL (status Processing,
+    /// until the download completes it) or `None` for a failure. Only a video
+    /// no webhook has settled yet changes, in one conditional update, so `None`
+    /// back means another delivery of the same webhook got there first.
+    pub async fn settle_from_webhook(
+        db: &impl ConnectionTrait,
+        id: i32,
+        video_url: Option<String>,
+    ) -> ModelResult<Option<Model>> {
+        let status = if video_url.is_some() {
+            Status::Processing
+        } else {
+            Status::Failed
+        };
+        let settle = ActiveModel {
+            id: ActiveValue::Unchanged(id),
+            status: ActiveValue::Set(status),
+            video_url_fal: ActiveValue::Set(video_url),
+            updated_at: ActiveValue::Set(chrono::Utc::now().into()),
+            ..Default::default()
+        };
+        match Entity::update(settle)
+            .filter(videos::Column::Status.ne(Status::Completed))
+            .filter(videos::Column::Status.ne(Status::Failed))
+            .filter(videos::Column::VideoUrlFal.is_null())
+            .exec(db)
+            .await
+        {
+            Ok(video) => Ok(Some(video)),
+            Err(DbErr::RecordNotUpdated) => Ok(None),
+            Err(err) => Err(err.into()),
+        }
+    }
+}

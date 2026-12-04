@@ -440,5 +440,94 @@ impl Model {
     }
 }
 
-// implement your custom finders, selectors oriented logic here
-impl Entity {}
+impl Entity {
+    /// Records the outcome of fal's webhook: the image URL (status Processing,
+    /// until the copy to S3 completes it) or `None` for a failure. Only an
+    /// image no webhook has settled yet changes, in one conditional update, so
+    /// `None` back means another delivery of the same webhook got there first.
+    pub async fn settle_from_webhook(
+        db: &impl ConnectionTrait,
+        id: i32,
+        image_url: Option<String>,
+    ) -> ModelResult<Option<Model>> {
+        let status = if image_url.is_some() {
+            Status::Processing
+        } else {
+            Status::Failed
+        };
+        let settle = ActiveModel {
+            id: ActiveValue::Unchanged(id),
+            status: ActiveValue::Set(status),
+            image_url_fal: ActiveValue::Set(image_url),
+            updated_at: ActiveValue::Set(chrono::Utc::now().into()),
+            ..Default::default()
+        };
+        match Entity::update(settle)
+            .filter(images::Column::Status.ne(Status::Completed))
+            .filter(images::Column::Status.ne(Status::Failed))
+            .filter(images::Column::ImageUrlFal.is_null())
+            .exec(db)
+            .await
+        {
+            Ok(image) => Ok(Some(image)),
+            Err(DbErr::RecordNotUpdated) => Ok(None),
+            Err(err) => Err(err.into()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::test_db;
+    use futures::future::join_all;
+
+    #[tokio::test]
+    #[ignore = "needs TEST_DATABASE_URL, see models::test_db"]
+    #[serial_test::serial(database)]
+    async fn only_one_of_many_simultaneous_webhooks_settles_an_image() {
+        let db = test_db::connect().await;
+        let image = Entity::find()
+            .one(&db)
+            .await
+            .unwrap()
+            .expect("an Images row");
+        // An image fal has not reported on yet.
+        let mut pending: ActiveModel = image.clone().into();
+        pending.status = ActiveValue::Set(Status::Pending);
+        pending.image_url_fal = ActiveValue::Set(None);
+        pending.update(&db).await.unwrap();
+
+        let failures =
+            join_all((0..10).map(|_| Entity::settle_from_webhook(&db, image.id, None))).await;
+        let late_success =
+            Entity::settle_from_webhook(&db, image.id, Some("https://fal/x.png".into()))
+                .await
+                .unwrap();
+        let after = Entity::find_by_id(image.id)
+            .one(&db)
+            .await
+            .unwrap()
+            .unwrap();
+        image
+            .clone()
+            .into_active_model()
+            .reset_all()
+            .update(&db)
+            .await
+            .unwrap();
+
+        let settled = failures.iter().filter(|r| matches!(r, Ok(Some(_)))).count();
+        let errors = failures.iter().filter(|r| r.is_err()).count();
+        assert_eq!(
+            (settled, errors),
+            (1, 0),
+            "one delivery settles it, so one refund"
+        );
+        assert!(
+            late_success.is_none(),
+            "a settled image does not change again"
+        );
+        assert_eq!((after.status, after.image_url_fal), (Status::Failed, None));
+    }
+}

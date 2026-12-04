@@ -1,3 +1,4 @@
+use super::webhook_auth::{FalWebhookVerifier, WebhookAuthError, FAL_JWKS_URL};
 use crate::{
     controllers::webhooks::routes::Webhooks,
     domain::{url::Url, website::WebsiteBasicInfo},
@@ -52,6 +53,52 @@ pub struct FalAiSettings {
     generate_image_url: String,
     training_model_url: String,
     webhook_url: String,
+    /// Where fal publishes the keys its webhooks are signed with.
+    #[serde(default = "default_jwks_url")]
+    fal_jwks_url: String,
+}
+
+/// fal's key URL, unless `FAL_WEBHOOK_JWKS_URL` points elsewhere (for tests).
+fn default_jwks_url() -> String {
+    std::env::var("FAL_WEBHOOK_JWKS_URL").unwrap_or_else(|_| FAL_JWKS_URL.to_string())
+}
+
+/// The owner/app part of a fal model id, which fal's queue URLs use:
+/// `fal-ai/veo3/fast` -> `fal-ai/veo3`.
+pub fn queue_app(model_id: &str) -> String {
+    model_id
+        .splitn(3, '/')
+        .take(2)
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+/// The fal apps this site sends requests to. A webhook's `app` parameter is
+/// only used if it is one of these.
+pub fn known_queue_apps() -> Vec<String> {
+    [
+        FalAiImageModel::FluxLora.to_string(),
+        FalAiImageModel::FluxLoraInPainting.to_string(),
+        FalAiImageModel::JuggernautFluxLora.to_string(),
+        FalAiImageModel::PhotoFlux.to_string(),
+        FalAiTrainingModel::FluxLoraFastTraining.to_string(),
+        FalAiTrainingModel::FluxLoraPortraitTrainer.to_string(),
+        FalAiVideoModel::Veo3.to_string(),
+    ]
+    .iter()
+    .map(|model| queue_app(model))
+    .collect()
+}
+
+/// The URL to submit `model_id` to fal's queue, with fal told to call
+/// `webhook_url?app=<owner/app>` when it is done. The app tells the webhook
+/// where to fetch the result if fal sends it without one.
+fn submit_url(queue_url: &str, webhook_param: &str, webhook_url: &str, model_id: &str) -> String {
+    let webhook = format!("{webhook_url}?app={}", queue_app(model_id));
+    format!(
+        "{queue_url}/{model_id}{webhook_param}{}",
+        urlencoding::encode(&webhook)
+    )
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, Display)]
@@ -171,6 +218,12 @@ impl WebhookPayload {
 pub struct FalAiClient {
     client: ReqwestClient,
     fal_key: String,
+    /// fal's queue, e.g. https://queue.fal.run.
+    queue_url: String,
+    webhook_verifier: FalWebhookVerifier,
+    /// False only with `FAL_WEBHOOK_VERIFY=log`: webhooks that fail the
+    /// signature check are then accepted and logged, for a first deploy.
+    enforce_webhook_signatures: bool,
     pub image_url: String,
     pub training_url: String,
     pub webhook_image: String,
@@ -196,34 +249,29 @@ impl FalAiClient {
         let _site = website.site.to_owned();
         let site = String::from("https://replicapixel.com"); // Because of local dev
         let fal_site = settings.fal_queue_url.to_owned();
-        let webhook_image_webhook = format!(
-            "{}{}{}{}",
-            &settings.webhook_url,
-            &site,
-            Webhooks::BASE,
-            Webhooks::API_FAL_AI_IMAGE
-        );
-        let webhook_training_webhook = format!(
-            "{}{}{}{}",
-            &settings.webhook_url,
-            &site,
-            Webhooks::BASE,
-            Webhooks::API_FAL_AI_TRAINING
-        );
-        let webhook_video_webhook = format!(
-            "{}{}{}{}",
-            &settings.webhook_url,
-            &site,
-            Webhooks::BASE,
-            Webhooks::API_FAL_AI_VIDEO
-        );
+        let image_webhook = format!("{site}{}{}", Webhooks::BASE, Webhooks::API_FAL_AI_IMAGE);
+        let training_webhook = format!("{site}{}{}", Webhooks::BASE, Webhooks::API_FAL_AI_TRAINING);
+        let video_webhook = format!("{site}{}{}", Webhooks::BASE, Webhooks::API_FAL_AI_VIDEO);
+        let submit = |webhook: &str, model_id: String| {
+            submit_url(&fal_site, &settings.webhook_url, webhook, &model_id)
+        };
+        let jwks_url = if settings.fal_jwks_url.is_empty() {
+            default_jwks_url()
+        } else {
+            settings.fal_jwks_url.clone()
+        };
+        let client = ReqwestClient::new();
         Self {
-            client: ReqwestClient::new(),
+            webhook_verifier: FalWebhookVerifier::new(client.clone(), jwks_url),
+            enforce_webhook_signatures: std::env::var("FAL_WEBHOOK_VERIFY")
+                .map_or(true, |mode| mode != "log"),
+            queue_url: fal_site.clone(),
+            client,
             fal_key: settings.fal_key.to_string(),
             image_url: settings.generate_image_url.to_string(),
             training_url: settings.training_model_url.to_string(),
-            webhook_image: webhook_image_webhook.clone(),
-            webhook_training: webhook_training_webhook.clone(),
+            webhook_image: format!("{}{image_webhook}", settings.webhook_url),
+            webhook_training: format!("{}{training_webhook}", settings.webhook_url),
             flux_lora_fast_training: format!(
                 "{}/{}",
                 &fal_site,
@@ -234,61 +282,38 @@ impl FalAiClient {
                 &fal_site,
                 FalAiTrainingModel::FluxLoraPortraitTrainer.to_string(),
             ),
-            flux_lora_portrait_trainer_webhook: format!(
-                "{}/{}{}",
-                &fal_site,
+            flux_lora_portrait_trainer_webhook: submit(
+                &training_webhook,
                 FalAiTrainingModel::FluxLoraPortraitTrainer.to_string(),
-                &webhook_training_webhook
             ),
-            flux_lora_fast_training_webhook: format!(
-                "{}/{}{}",
-                &fal_site,
+            flux_lora_fast_training_webhook: submit(
+                &training_webhook,
                 FalAiTrainingModel::FluxLoraFastTraining.to_string(),
-                &webhook_training_webhook
             ),
             flux_lora: format!("{}/{}", &fal_site, FalAiImageModel::FluxLora.to_string(),),
-            flux_lora_webhook: format!(
-                "{}/{}{}",
-                &fal_site,
-                FalAiImageModel::FluxLora.to_string(),
-                &webhook_image_webhook
-            ),
+            flux_lora_webhook: submit(&image_webhook, FalAiImageModel::FluxLora.to_string()),
             juggernaut_flux_lora: format!(
                 "{}/{}",
                 &fal_site,
                 FalAiImageModel::JuggernautFluxLora.to_string(),
             ),
-            juggernaut_flux_lora_webhook: format!(
-                "{}/{}{}",
-                &fal_site,
+            juggernaut_flux_lora_webhook: submit(
+                &image_webhook,
                 FalAiImageModel::JuggernautFluxLora.to_string(),
-                &webhook_image_webhook
             ),
             photo_flux: format!("{}/{}", &fal_site, FalAiImageModel::PhotoFlux.to_string(),),
-            photo_flux_webhook: format!(
-                "{}/{}{}",
-                &fal_site,
-                FalAiImageModel::PhotoFlux.to_string(),
-                &webhook_image_webhook
-            ),
+            photo_flux_webhook: submit(&image_webhook, FalAiImageModel::PhotoFlux.to_string()),
             photo_flux_inpainting: format!(
                 "{}/{}",
                 &fal_site,
                 FalAiImageModel::FluxLoraInPainting.to_string(),
             ),
-            photo_flux_inpainting_webhook: format!(
-                "{}/{}{}",
-                &fal_site,
+            photo_flux_inpainting_webhook: submit(
+                &image_webhook,
                 FalAiImageModel::FluxLoraInPainting.to_string(),
-                &webhook_image_webhook
             ),
             veo3: format!("{}/{}", &fal_site, FalAiVideoModel::Veo3.to_string(),),
-            veo3_webhook: format!(
-                "{}/{}{}",
-                &fal_site,
-                FalAiVideoModel::Veo3.to_string(),
-                &webhook_video_webhook
-            ),
+            veo3_webhook: submit(&video_webhook, FalAiVideoModel::Veo3.to_string()),
         }
     }
 
@@ -464,41 +489,42 @@ impl FalAiClient {
         join_all(requests).await.into_iter().flatten().collect()
     }
 
-    pub async fn request_result_training(
+    /// Fetches the output of a finished request. `app` is the owner/app part
+    /// of the model id (see [`queue_app`]): fal's result URLs use only that.
+    pub async fn request_result<T: DeserializeOwned>(
         &self,
+        app: &str,
         request_id: &str,
-    ) -> Result<SuccessfulPayloadTraining, FalAiClientError> {
+    ) -> Result<T, FalAiClientError> {
+        let url = format!("{}/{app}/requests/{request_id}", self.queue_url);
         let response = self
             .client
-            .get(format!("{}/requests/{}", &self.image_url, request_id))
+            .get(&url)
             .header("Authorization", format!("Key {}", &self.fal_key))
             .send()
-            .await
-            .map_err(|_| {
-                loco_rs::Error::Message("Error processing Result Request: 103".to_string())
-            })?
-            .json::<SuccessfulPayloadTraining>()
             .await?;
-
-        Ok(response)
+        if !response.status().is_success() {
+            return Err(FalAiClientError::FalApiError(format!(
+                "fetching the result of {request_id} returned {}",
+                response.status()
+            )));
+        }
+        Ok(response.json::<T>().await?)
     }
-    pub async fn request_result_image(
-        &self,
-        request_id: &str,
-    ) -> Result<SuccessfulPayload, FalAiClientError> {
-        let response = self
-            .client
-            .get(format!("{}/requests/{}", &self.image_url, request_id))
-            .header("Authorization", format!("Key {}", &self.fal_key))
-            .send()
-            .await
-            .map_err(|_| {
-                loco_rs::Error::Message("Error processing Result Request: 103".to_string())
-            })?
-            .json::<SuccessfulPayload>()
-            .await?;
 
-        Ok(response)
+    /// Accepts a webhook only if fal signed exactly these headers and body.
+    pub async fn verify_webhook(
+        &self,
+        headers: &axum::http::HeaderMap,
+        body: &[u8],
+    ) -> Result<(), WebhookAuthError> {
+        self.webhook_verifier.verify(headers, body).await
+    }
+
+    /// Whether a webhook that fails the signature check is refused. Always,
+    /// unless `FAL_WEBHOOK_VERIFY=log` is set.
+    pub fn enforces_webhook_signatures(&self) -> bool {
+        self.enforce_webhook_signatures
     }
 
     pub async fn request_cancel(&self, request_id: &str) -> Result<(), FalAiClientError> {
@@ -1004,8 +1030,37 @@ mod tests {
             generate_image_url: String::new(),
             training_model_url: String::new(),
             webhook_url: "?fal_webhook=".into(),
+            fal_jwks_url: "http://unused".into(),
         };
         FalAiClient::new(&settings, &WebsiteBasicInfo::default())
+    }
+
+    #[test]
+    fn queue_urls_use_only_the_owner_and_app() {
+        assert_eq!(queue_app("fal-ai/veo3/fast"), "fal-ai/veo3");
+        assert_eq!(queue_app("fal-ai/flux-lora/inpainting"), "fal-ai/flux-lora");
+        assert_eq!(
+            queue_app("rundiffusion-fal/juggernaut-flux-lora"),
+            "rundiffusion-fal/juggernaut-flux-lora"
+        );
+        let apps = known_queue_apps();
+        assert!(apps.contains(&"fal-ai/flux-lora-fast-training".to_string()));
+        assert!(apps.contains(&"fal-ai/veo3".to_string()));
+    }
+
+    #[test]
+    fn submit_url_tells_fal_which_app_to_report() {
+        let url = submit_url(
+            "https://queue.fal.run",
+            "?fal_webhook=",
+            "https://replicapixel.com/api/webhooks/fal-ai/video",
+            "fal-ai/veo3/fast",
+        );
+        assert_eq!(
+            url,
+            "https://queue.fal.run/fal-ai/veo3/fast?fal_webhook=\
+             https%3A%2F%2Freplicapixel.com%2Fapi%2Fwebhooks%2Ffal-ai%2Fvideo%3Fapp%3Dfal-ai%2Fveo3"
+        );
     }
 
     fn images(count: usize) -> ImageNewList {

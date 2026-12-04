@@ -5,12 +5,16 @@ use crate::domain::mailer_options::MailerOptions;
 use crate::domain::website::Website;
 use crate::mailers::transaction::CheckoutMailer;
 use crate::models::_entities::sea_orm_active_enums::Status;
+use crate::models::images::Entity as ImageEntity;
 use crate::models::user_credits::CostCreditsTrait;
 use crate::models::{
-    ImageModel, TrainingModelActiveModel, TrainingModelModel, UserCreditEntity, VideoModel,
+    ImageModel, TrainingModelEntity, TrainingModelModel, UserCreditEntity, VideoEntity, VideoModel,
 };
 use crate::service::aws::s3::{AwsS3, S3Key};
-use crate::service::fal_ai::fal_client::{FalAiClient, FluxApiWebhookResponse, StatusResponse};
+use crate::service::fal_ai::fal_client::{
+    known_queue_apps, FalAiClient, FluxApiWebhookResponse, StatusResponse, SuccessFalVideoPayload,
+    SuccessfulPayload, SuccessfulPayloadTraining,
+};
 use crate::service::meta::meta::{EventData, UserData};
 use crate::workers::downloader::DownloadWorker;
 use crate::workers::downloader::DownloadWorkerArgs;
@@ -21,10 +25,16 @@ use crate::{
     service::stripe::stripe_service::{StripeServiceError, StripeWebhookService},
 };
 use axum::{
-    debug_handler, extract::State, http::HeaderMap, http::StatusCode, response::IntoResponse,
-    Extension, Json,
+    body::Bytes,
+    debug_handler,
+    extract::{Query, State},
+    http::HeaderMap,
+    http::StatusCode,
+    response::IntoResponse,
+    Extension,
 };
 use loco_rs::prelude::*;
+use serde::{de::DeserializeOwned, Deserialize};
 use stripe::Webhook;
 
 pub mod routes {
@@ -48,15 +58,6 @@ pub fn routes() -> Routes {
         .add(routes::Webhooks::API_FAL_AI_TRAINING, post(fal_ai_training))
         .add(routes::Webhooks::API_FAL_AI_IMAGE, post(fal_ai_image))
         .add(routes::Webhooks::API_FAL_AI_VIDEO, post(fal_ai_video))
-}
-
-async fn load_image_by_request_id(ctx: &AppContext, id: &str) -> Result<ImageModel> {
-    let item = ImageModel::find_by_request_id(&ctx.db, id).await?;
-    Ok(item)
-}
-async fn load_video_by_request_id(ctx: &AppContext, id: &str) -> Result<VideoModel> {
-    let item = VideoModel::find_by_request_id(&ctx.db, id).await?;
-    Ok(item)
 }
 
 #[debug_handler]
@@ -111,199 +112,224 @@ pub async fn stripe(
     Ok((StatusCode::OK).into_response())
 }
 
-#[debug_handler]
-pub async fn fal_ai_video(
-    State(ctx): State<AppContext>,
-    Extension(fal_ai_client): Extension<FalAiClient>,
-    Json(response): Json<FluxApiWebhookResponse>,
-) -> Result<Response> {
-    let video = match load_video_by_request_id(&ctx, &response.request_id).await {
-        Ok(model) => model,
-        Err(_) => {
-            return Ok((StatusCode::OK, "Model not found".to_string()).into_response());
-        }
-    };
-    // fal.ai retries webhooks. Only the first one may change state or refund.
-    if matches!(video.status, Status::Completed | Status::Failed)
-        || (video.status == Status::Processing && video.video_url_fal.is_some())
-    {
-        return Ok((StatusCode::OK, "Already processed").into_response());
-    }
-    // Check the status of the response
-    let video_url = match response.status {
-        StatusResponse::Ok => {
-            // If the status is OK, check if there's a payload
-            if let Some(ref _payload) = response.payload {
-                let video_url = response.successful_video_opt();
-                video_url
-            } else {
-                // If there's no payload, get payload directly
-                let result = fal_ai_client
-                    .request_result_image(&response.request_id)
-                    .await
-                    .map_err(|_| {
-                        loco_rs::Error::Message("Error processing Result Request: 103".to_string())
-                    })?
-                    .image_url();
-                result
-            }
-        }
-        StatusResponse::Error => {
-            // If the status is Error, return the error payload
-            // let error_payload = response.error();
-
-            let db_txn = ctx.db.begin().await?;
-            UserCreditEntity::add_credits(&db_txn, video.user_id, video.cost(), 0).await?;
-            video.update_fal_video_url_failed(&db_txn).await?;
-
-            db_txn.commit().await?;
-
-            return Ok((StatusCode::OK).into_response());
-        }
-    };
-
-    // Update the video to processing
-    let video_model = video
-        .update_fal_video_url_processing(&ctx.db, video_url)
-        .await?;
-
-    let worker_arg = DownloadWorkerArgs::new(video_model.pid);
-    DownloadWorker::perform_later(&ctx, worker_arg).await?;
-
-    Ok((StatusCode::OK, "Payload successfully processed").into_response())
-}
+// fal webhooks. fal retries a webhook until it gets a 2xx, and may deliver the
+// same one twice at once, so each handler changes state in one conditional
+// update and refunds in the same transaction, only if its update applied.
 
 #[debug_handler]
 pub async fn fal_ai_image(
     State(ctx): State<AppContext>,
-    Extension(fal_ai_client): Extension<FalAiClient>,
-    Json(response): Json<FluxApiWebhookResponse>,
+    Extension(fal): Extension<FalAiClient>,
+    Query(query): Query<FalWebhookQuery>,
+    headers: HeaderMap,
+    body: Bytes,
 ) -> Result<Response> {
-    let image = match load_image_by_request_id(&ctx, &response.request_id).await {
-        Ok(model) => model,
-        Err(_) => {
-            return Ok((StatusCode::OK, "Model not found".to_string()).into_response());
-        }
+    let webhook = match verified_webhook(&fal, &headers, &body).await {
+        Ok(webhook) => webhook,
+        Err(rejected) => return Ok(rejected),
     };
-    // fal.ai retries webhooks. Only the first one may change state or refund.
+    let Ok(image) = ImageModel::find_by_request_id(&ctx.db, &webhook.request_id).await else {
+        return Ok(unknown_request(&webhook));
+    };
     if image_already_settled(&image) {
-        return Ok((StatusCode::OK, "Already processed").into_response());
+        return Ok(already_processed());
     }
-    // Check the status of the response
-    let image_url = match response.status {
-        StatusResponse::Ok => {
-            // If the status is OK, check if there's a payload
-            if let Some(ref _payload) = response.payload {
-                let image_url = response.successful_img_opt();
-                image_url
-            } else {
-                // If there's no payload, get payload directly
-                let result = fal_ai_client
-                    .request_result_image(&response.request_id)
-                    .await
-                    .map_err(|_| {
-                        loco_rs::Error::Message("Error processing Result Request: 103".to_string())
-                    })?
-                    .image_url();
-                result
-            }
-        }
-        StatusResponse::Error => None,
-    };
-
-    // An error, or a success without an image url (previously left the image
-    // stuck in Processing forever): mark it failed and refund the credit.
-    let Some(image_url) = image_url else {
-        let db_txn = ctx.db.begin().await?;
-        UserCreditEntity::add_credits(&db_txn, image.user_id, image.cost(), 0).await?;
-        image
-            .update_fal_image_url(&db_txn, None, Status::Failed)
+    let image_url =
+        webhook_output::<SuccessfulPayload>(&fal, &webhook, &query, |output| output.image_url())
             .await?;
-        db_txn.commit().await?;
-        return Ok((StatusCode::OK).into_response());
-    };
 
-    // Update the image, then copy it from fal.ai to S3 in the background.
-    let image = image
-        .update_fal_image_url(&ctx.db, Some(image_url), Status::Processing)
-        .await?;
-    if let Err(e) = ImageCopyWorker::perform_later(&ctx, ImageCopyWorkerArgs::new(image.pid)).await
-    {
-        tracing::warn!("Failed to queue ImageCopyWorker for {}: {e}", image.pid);
+    let txn = ctx.db.begin().await?;
+    let Some(settled) = ImageEntity::settle_from_webhook(&txn, image.id, image_url).await? else {
+        txn.rollback().await?;
+        return Ok(already_processed());
+    };
+    if settled.status == Status::Failed {
+        UserCreditEntity::add_credits(&txn, image.user_id, image.cost(), 0).await?;
     }
+    txn.commit().await?;
+
+    // Copy the image from fal to S3 in the background.
+    if settled.status == Status::Processing {
+        if let Err(e) =
+            ImageCopyWorker::perform_later(&ctx, ImageCopyWorkerArgs::new(settled.pid)).await
+        {
+            tracing::warn!("Failed to queue ImageCopyWorker for {}: {e}", settled.pid);
+        }
+    }
+    Ok((StatusCode::OK, "Payload successfully processed").into_response())
+}
+
+#[debug_handler]
+pub async fn fal_ai_video(
+    State(ctx): State<AppContext>,
+    Extension(fal): Extension<FalAiClient>,
+    Query(query): Query<FalWebhookQuery>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Response> {
+    let webhook = match verified_webhook(&fal, &headers, &body).await {
+        Ok(webhook) => webhook,
+        Err(rejected) => return Ok(rejected),
+    };
+    let Ok(video) = VideoModel::find_by_request_id(&ctx.db, &webhook.request_id).await else {
+        return Ok(unknown_request(&webhook));
+    };
+    if matches!(video.status, Status::Completed | Status::Failed) || video.video_url_fal.is_some() {
+        return Ok(already_processed());
+    }
+    // A success without a video URL is a failure too: before, the video
+    // stayed Processing forever and the credits were never given back.
+    let video_url = webhook_output::<SuccessFalVideoPayload>(&fal, &webhook, &query, |output| {
+        Some(output.video_url())
+    })
+    .await?;
+
+    let txn = ctx.db.begin().await?;
+    let Some(settled) = VideoEntity::settle_from_webhook(&txn, video.id, video_url).await? else {
+        txn.rollback().await?;
+        return Ok(already_processed());
+    };
+    if settled.status == Status::Failed {
+        UserCreditEntity::add_credits(&txn, video.user_id, video.cost(), 0).await?;
+    }
+    txn.commit().await?;
+
+    // Download the video and make its thumbnail in the background.
+    if settled.status == Status::Processing {
+        if let Err(e) =
+            DownloadWorker::perform_later(&ctx, DownloadWorkerArgs::new(settled.pid)).await
+        {
+            tracing::warn!("Failed to queue DownloadWorker for {}: {e}", settled.pid);
+        }
+    }
+    Ok((StatusCode::OK, "Payload successfully processed").into_response())
+}
+
+#[debug_handler]
+pub async fn fal_ai_training(
+    State(ctx): State<AppContext>,
+    Extension(fal): Extension<FalAiClient>,
+    Extension(s3_client): Extension<AwsS3>,
+    Query(query): Query<FalWebhookQuery>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Response> {
+    let webhook = match verified_webhook(&fal, &headers, &body).await {
+        Ok(webhook) => webhook,
+        Err(rejected) => return Ok(rejected),
+    };
+    let Ok(train) = TrainingModelModel::find_by_request_id(&ctx.db, &webhook.request_id).await
+    else {
+        return Ok(unknown_request(&webhook));
+    };
+    if matches!(train.training_status, Status::Completed | Status::Failed) {
+        return Ok(already_processed());
+    }
+    // A success without a LoRA file is a failure too: before, the model was
+    // marked Completed with nothing to generate with.
+    let lora = webhook_output::<SuccessfulPayloadTraining>(&fal, &webhook, &query, |output| {
+        Some(output.lora())
+    })
+    .await?;
+
+    let txn = ctx.db.begin().await?;
+    let Some(settled) = TrainingModelEntity::settle_from_webhook(&txn, train.id, lora).await?
+    else {
+        txn.rollback().await?;
+        return Ok(already_processed());
+    };
+    if settled.training_status == Status::Failed {
+        UserCreditEntity::add_credits(&txn, train.user_id, 0, 1).await?;
+    }
+    txn.commit().await?;
+
+    // The uploaded photos are only needed for training.
+    if settled.training_status == Status::Failed {
+        if let Err(e) = s3_client
+            .remove_object_s3_key(&S3Key::new(&settled.s3_key))
+            .await
+        {
+            tracing::warn!(
+                "Failed to delete the training photos of {}: {e}",
+                settled.pid
+            );
+        }
+    }
+    //Todo Send Email to client that their model is finished training
 
     Ok((StatusCode::OK, "Payload successfully processed").into_response())
 }
 
 /// True once a webhook already moved the image past Pending.
 fn image_already_settled(image: &ImageModel) -> bool {
-    matches!(image.status, Status::Completed | Status::Failed)
-        || (image.status == Status::Processing && image.image_url_fal.is_some())
+    matches!(image.status, Status::Completed | Status::Failed) || image.image_url_fal.is_some()
 }
 
-#[debug_handler]
-pub async fn fal_ai_training(
-    State(ctx): State<AppContext>,
-    Extension(fal_ai_client): Extension<FalAiClient>,
-    Extension(s3_client): Extension<AwsS3>,
-    Json(response): Json<FluxApiWebhookResponse>,
-) -> Result<Response> {
-    dbg!(&response.request_id);
-    let train_model = TrainingModelModel::find_by_request_id(&ctx.db, &response.request_id).await?;
-    // fal.ai retries webhooks. Only the first one may change state or refund.
-    if matches!(
-        train_model.training_status,
-        Status::Completed | Status::Failed
-    ) {
-        return Ok((StatusCode::OK, "Already processed").into_response());
+/// What fal adds to the webhook URL: the fal app the request went to (see
+/// `fal_client::submit_url`), to fetch a result fal sent no payload for.
+#[derive(Debug, Default, Deserialize)]
+pub struct FalWebhookQuery {
+    app: Option<String>,
+}
+
+/// Checks fal's signature, then reads the body. A webhook fal did not sign
+/// gets a 401 and is not looked at any further (with `FAL_WEBHOOK_VERIFY=log`
+/// it is only logged).
+async fn verified_webhook(
+    fal: &FalAiClient,
+    headers: &HeaderMap,
+    body: &[u8],
+) -> std::result::Result<FluxApiWebhookResponse, Response> {
+    if let Err(err) = fal.verify_webhook(headers, body).await {
+        if fal.enforces_webhook_signatures() {
+            tracing::warn!(error = %err, "rejected a fal webhook");
+            return Err((StatusCode::UNAUTHORIZED, "Invalid webhook signature").into_response());
+        }
+        tracing::error!(error = %err, "accepted a fal webhook that failed the signature check (FAL_WEBHOOK_VERIFY=log)");
     }
-    let train = TrainingModelActiveModel::from(train_model);
+    serde_json::from_slice(body).map_err(|err| {
+        tracing::warn!(error = %err, "unreadable fal webhook body");
+        (StatusCode::BAD_REQUEST, "Invalid webhook body").into_response()
+    })
+}
 
-    // Check the status of the response
-    let tensor_path_lora = match &response.status {
-        StatusResponse::Ok => {
-            // If the status is OK, check if there's a payload
-            if let Some(ref _payload) = response.payload {
-                // let tensor_path_lora = response.successful_training().lora();
-                let tensor_path_lora = response.successful_training_opt();
-                tracing::info!("tensor_path_lora: {:?}", tensor_path_lora);
-                tensor_path_lora
-            } else {
-                // If there's no payload, get payload directly
-                let result = fal_ai_client
-                    .request_result_training(&response.request_id)
-                    .await?
-                    .lora();
-                tracing::warn!("tensor_path_lora: {:?}", result);
-                Some(result)
-            }
-        }
-        StatusResponse::Error => {
-            // If the status is Error, return the error payload
-            // let error_payload = response.error();
-
-            tracing::error!("Status Error");
-            let db_txn = ctx.db.begin().await?;
-            let train = train.update_failed_fal_ai_training_webhook(&db_txn).await?;
-            UserCreditEntity::add_credits(&db_txn, train.user_id, 0, 1).await?;
-            db_txn.commit().await?;
-
-            s3_client
-                .remove_object_s3_key(&S3Key::new(&train.s3_key))
-                .await
-                .map_err(|_| {
-                    loco_rs::Error::Message("Error processing Result Request: 103".to_string())
-                })?;
-            return Ok((StatusCode::OK).into_response());
-        }
+/// The output a fal webhook reports, or `None` when the request failed: an
+/// error status, or a success without the expected output. When fal sent no
+/// payload (it could not send it as JSON), the result is fetched from fal; if
+/// that fails the handler answers with an error, so fal tries again later.
+async fn webhook_output<T: DeserializeOwned>(
+    fal: &FalAiClient,
+    webhook: &FluxApiWebhookResponse,
+    query: &FalWebhookQuery,
+    output_url: impl Fn(T) -> Option<String>,
+) -> Result<Option<String>> {
+    let found = |url: Option<String>| url.filter(|url| !url.is_empty());
+    if matches!(webhook.status, StatusResponse::Error) {
+        tracing::warn!(request = %webhook.request_id, error = ?webhook.error, "fal reported a failure");
+        return Ok(None);
+    }
+    if let Some(payload) = &webhook.payload {
+        let output = serde_json::from_value::<T>(payload.clone()).ok();
+        return Ok(found(output.and_then(output_url)));
+    }
+    let known = known_queue_apps();
+    let Some(app) = query
+        .app
+        .as_deref()
+        .filter(|app| known.iter().any(|k| k == app))
+    else {
+        tracing::warn!(request = %webhook.request_id, "fal sent no payload and no known app to fetch it from");
+        return Ok(None);
     };
+    let output = fal.request_result::<T>(app, &webhook.request_id).await?;
+    Ok(found(output_url(output)))
+}
 
-    // If the status is OK, check if there's a payload
-    train
-        .update_fal_ai_training_webhook(&ctx.db, tensor_path_lora, Status::Completed)
-        .await?;
+fn unknown_request(webhook: &FluxApiWebhookResponse) -> Response {
+    tracing::warn!(request = %webhook.request_id, "fal webhook for an unknown request");
+    (StatusCode::OK, "Unknown request").into_response()
+}
 
-    //Todo Send Email to client that their model is finished training
-
-    Ok((StatusCode::OK, "Payload successfully processed").into_response())
+fn already_processed() -> Response {
+    (StatusCode::OK, "Already processed").into_response()
 }

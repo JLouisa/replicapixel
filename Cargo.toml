@@ -90,6 +90,9 @@ tokio-retry = "0.3.0"
 itertools = "0.14.0"
 hex = "0.4.3"
 sha2 = "0.10.9"
+# fal webhook signatures (Ed25519) and fal's public keys (base64url)
+ring = "0.17"
+base64 = "0.22"
 bytes = "1.10.1"
 
 [dependencies.async-stripe]

@@ -384,6 +384,39 @@ impl Entity {
         }
     }
 
+    /// Records the outcome of fal's training webhook: the LoRA file (status
+    /// Completed) or `None` for a failure. Only a model no webhook has settled
+    /// yet changes, in one conditional update, so `None` back means another
+    /// delivery of the same webhook got there first.
+    pub async fn settle_from_webhook(
+        db: &impl ConnectionTrait,
+        id: i32,
+        lora: Option<String>,
+    ) -> ModelResult<Option<Model>> {
+        let status = if lora.is_some() {
+            Status::Completed
+        } else {
+            Status::Failed
+        };
+        let settle = ActiveModel {
+            id: ActiveValue::Unchanged(id),
+            training_status: ActiveValue::Set(status),
+            tensor_path: ActiveValue::Set(lora),
+            updated_at: ActiveValue::Set(chrono::Utc::now().into()),
+            ..Default::default()
+        };
+        match Entity::update(settle)
+            .filter(training_models::Column::TrainingStatus.ne(Status::Completed))
+            .filter(training_models::Column::TrainingStatus.ne(Status::Failed))
+            .exec(db)
+            .await
+        {
+            Ok(model) => Ok(Some(model)),
+            Err(DbErr::RecordNotUpdated) => Ok(None),
+            Err(err) => Err(err.into()),
+        }
+    }
+
     /// Undoes `claim_for_training` when the model never reached fal, so the
     /// user can try again.
     pub async fn release_training_claim(db: &impl ConnectionTrait, id: i32) -> ModelResult<()> {
@@ -474,5 +507,46 @@ mod tests {
         assert!(reclaimed.is_some(), "a released model can be claimed again");
         assert!(claim_after_sent.is_none());
         assert_eq!(after_sent, Status::Training);
+    }
+
+    #[tokio::test]
+    #[ignore = "needs TEST_DATABASE_URL, see models::test_db"]
+    #[serial_test::serial(database)]
+    async fn only_one_of_many_simultaneous_webhooks_settles_a_training() {
+        let db = test_db::connect().await;
+        let model = Entity::find()
+            .one(&db)
+            .await
+            .unwrap()
+            .expect("a TrainingModels row");
+        set_state(&db, model.id, Status::Training, Some("fal-request")).await;
+
+        let failures =
+            join_all((0..10).map(|_| Entity::settle_from_webhook(&db, model.id, None))).await;
+        let late_success = Entity::settle_from_webhook(&db, model.id, Some("lora".into()))
+            .await
+            .unwrap();
+        let after = status(&db, model.id).await;
+
+        model
+            .clone()
+            .into_active_model()
+            .reset_all()
+            .update(&db)
+            .await
+            .unwrap();
+
+        let settled = failures.iter().filter(|r| matches!(r, Ok(Some(_)))).count();
+        let errors = failures.iter().filter(|r| r.is_err()).count();
+        assert_eq!(
+            (settled, errors),
+            (1, 0),
+            "one delivery settles it, so one refund"
+        );
+        assert!(
+            late_success.is_none(),
+            "a settled model does not change again"
+        );
+        assert_eq!(after, Status::Failed);
     }
 }
