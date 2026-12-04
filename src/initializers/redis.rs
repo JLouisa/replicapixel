@@ -17,7 +17,7 @@ impl Initializer for RedisClient {
     }
 
     async fn after_routes(&self, router: AxumRouter, ctx: &AppContext) -> Result<AxumRouter> {
-        let redis_client = Settings::init(&ctx).redis().await;
+        let redis_client = Settings::init(ctx)?.redis().await?;
         let router = router.layer(Extension(redis_client));
         Ok(router)
     }

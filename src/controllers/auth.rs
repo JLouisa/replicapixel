@@ -6,10 +6,11 @@ use crate::{
     domain::{
         cookie::{AppCookie, CookieTrait, UserCookieTrait},
         mailer_options::MailerOptions,
+        rate_limit,
         website::{Website, WebsiteOptions},
     },
     mailers::auth::AuthMailer,
-    middleware::{cookie::ExtractConsentState, i18nv2::LangEngine},
+    middleware::{client_ip::ClientIp, cookie::ExtractConsentState, i18nv2::LangEngine},
     models::{
         _entities::{
             sea_orm_active_enums::{Account, Language, PlanNames},
@@ -107,7 +108,6 @@ pub mod routes {
         pub const API_LOGIN: &'static str = "/api/auth/login";
         pub const API_LOGOUT: &'static str = "/api/auth/logout";
         pub const API_FORGOT: &'static str = "/api/auth/forgot";
-        pub const API_RESET: &'static str = "/api/auth/reset";
         pub const API_CURRENT: &'static str = "/api/auth/current";
         pub const MAGIC_LINK: &'static str = "/auth/magic";
         pub const API_MAGIC_LINK: &'static str = "/api/auth/magic";
@@ -138,7 +138,6 @@ pub fn routes() -> Routes {
         .add(routes::Auth::API_LOGIN, post(api_login))
         .add(routes::Auth::API_LOGOUT, get(logout))
         .add(routes::Auth::API_FORGOT, post(api_forgot))
-        .add(routes::Auth::API_RESET, post(reset))
         .add(routes::Auth::API_CURRENT, get(current))
         .add(routes::Auth::API_MAGIC_LINK_TOKEN, get(get_password))
         .add(routes::Auth::API_MAGIC_LINK_TOKEN, post(set_password))
@@ -273,8 +272,10 @@ async fn get_user_settings(
 ) -> Result<UserSettingsModel> {
     let cache_key = RedisKey::UserSetting(user_pid.clone());
     // Try cache first
-    if let Ok(Some(cached)) = cache.get::<UserSettingsModel>(&cache_key).await {
-        return Ok(cached);
+    match cache.get::<UserSettingsModel>(&cache_key).await {
+        Ok(Some(cached)) => return Ok(cached),
+        Ok(None) => {}
+        Err(err) => tracing::warn!(error = %err, "could not read user settings from Redis"),
     }
     // Cache miss → load from DB
     let (_, settings) = load_user_and_settings(db, user_pid).await?;
@@ -282,7 +283,9 @@ async fn get_user_settings(
     let time = Some(60 * 60 * 24 * 30); // 30 days
 
     // Update cache
-    let _ = cache.set(&cache_key, &settings, time).await;
+    if let Err(err) = cache.set(&cache_key, &settings, time).await {
+        tracing::warn!(error = %err, "could not cache user settings in Redis");
+    }
     Ok(settings)
 }
 
@@ -296,7 +299,9 @@ async fn set_user_settings(
     let settings = user_settings.set_language_preference(db, lang).await?;
     let cache_key = RedisKey::UserSetting(user_pid.clone());
     let time = Some(60 * 60 * 24 * 7); // 7 days
-    let _ = cache.set(&cache_key, &settings, time).await;
+    if let Err(err) = cache.set(&cache_key, &settings, time).await {
+        tracing::warn!(error = %err, "could not cache user settings in Redis");
+    }
     Ok(())
 }
 
@@ -309,12 +314,6 @@ pub struct SetLanguagePayload {
 pub struct ForgotParams {
     #[validate(email(message = "Email is invalid"))]
     pub email: String,
-}
-
-#[derive(Debug, Deserialize, Serialize)]
-pub struct ResetParams {
-    pub token: String,
-    pub password: String,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -492,6 +491,8 @@ pub async fn change_password(
 #[debug_handler]
 async fn register(
     Extension(stripe_client): Extension<StripeClient>,
+    Extension(cache): Extension<RedisCacheDriver>,
+    ClientIp(client_ip): ClientIp,
     ViewEngine(v): ViewEngine<TeraView>,
     Extension(website): Extension<Website>,
     State(ctx): State<AppContext>,
@@ -500,6 +501,24 @@ async fn register(
 ) -> Result<Response> {
     if let Err(err) = params.validate() {
         let error_msg = AuthError::default().register_error(err.errors());
+        let website_options = WebsiteOptions::new()
+            .website(&website)
+            .language(&lang)
+            .register(&params)
+            .auth_error(&error_msg);
+        return format::render().view(
+            &v,
+            "auth/register/register_partial.html",
+            data!({"options": website_options}),
+        );
+    }
+
+    if !rate_limit::REGISTER_PER_CLIENT
+        .allows_client(&cache, client_ip.as_deref())
+        .await
+    {
+        tracing::warn!(client_ip, "too many registrations from one client");
+        let error_msg = AuthError::default().register_msg(rate_limit::TOO_MANY_ATTEMPTS);
         let website_options = WebsiteOptions::new()
             .website(&website)
             .language(&lang)
@@ -655,33 +674,38 @@ async fn resent_verification_token(
     )
 }
 
-/// reset user password by the given parameters
-#[debug_handler]
-async fn reset(State(ctx): State<AppContext>, Json(params): Json<ResetParams>) -> Result<Response> {
-    let Ok(user) = users::Model::find_by_reset_token(&ctx.db, &params.token).await else {
-        // we don't want to expose our users email. if the email is invalid we still
-        // returning success to the caller
-        tracing::info!("reset token not found");
-
-        return format::json(());
-    };
-    user.into_active_model()
-        .reset_password(&ctx.db, &params.password)
-        .await?;
-
-    format::json(())
-}
-
 #[debug_handler]
 async fn api_login(
     State(ctx): State<AppContext>,
     ViewEngine(v): ViewEngine<TeraView>,
     Extension(website): Extension<Website>,
     Extension(cache): Extension<RedisCacheDriver>,
+    ClientIp(client_ip): ClientIp,
     cookie_jar: CookieJar,
     LangEngine(lang): LangEngine,
     Json(params): Json<LoginParams>,
 ) -> Result<impl IntoResponse> {
+    let allowed = rate_limit::LOGIN_PER_EMAIL
+        .allows_email(&cache, &params.email)
+        .await
+        && rate_limit::LOGIN_PER_CLIENT
+            .allows_client(&cache, client_ip.as_deref())
+            .await;
+    if !allowed {
+        tracing::warn!(user_email = %params.email, "too many login attempts");
+        let error_msg = AuthError::default().general_msg(rate_limit::TOO_MANY_ATTEMPTS);
+        let website_options = WebsiteOptions::new()
+            .website(&website)
+            .language(&lang)
+            .auth_error(&error_msg)
+            .login(&params);
+        return format::render().view(
+            &v,
+            "auth/login/login_partial.html",
+            data!({"options": website_options}),
+        );
+    }
+
     let user = match users::Model::find_by_email(&ctx.db, &params.email).await {
         Ok(user) => user,
         Err(err) => {
@@ -1031,6 +1055,8 @@ async fn api_forgot(
     ViewEngine(v): ViewEngine<TeraView>,
     State(ctx): State<AppContext>,
     Extension(website): Extension<Website>,
+    Extension(cache): Extension<RedisCacheDriver>,
+    ClientIp(client_ip): ClientIp,
     LangEngine(lang): LangEngine,
     Json(params): Json<ForgotParams>,
 ) -> Result<impl IntoResponse> {
@@ -1049,6 +1075,19 @@ async fn api_forgot(
             return views::auth::forgot(&v, &website_options);
         }
     };
+
+    let allowed = rate_limit::FORGOT_PER_EMAIL
+        .allows_email(&cache, &params.email)
+        .await
+        && rate_limit::FORGOT_PER_CLIENT
+            .allows_client(&cache, client_ip.as_deref())
+            .await;
+    if !allowed {
+        // The usual answer, which does not tell whether the address has an
+        // account, but no email is sent.
+        tracing::warn!(user_email = %params.email, "too many password reset requests");
+        return views::auth::forgot(&v, &website_options);
+    }
 
     let Ok(user) = users::Model::find_by_email(&ctx.db, &params.email).await else {
         // we don't want to expose our users email. if the email is invalid we still

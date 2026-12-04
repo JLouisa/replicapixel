@@ -17,7 +17,7 @@ impl Initializer for MetaConversionApi {
     }
 
     async fn after_routes(&self, router: AxumRouter, ctx: &AppContext) -> Result<AxumRouter> {
-        let meta_client = Settings::init(&ctx).meta_conversion_api();
+        let meta_client = Settings::init(ctx)?.meta_conversion_api();
         let router = router.layer(Extension(meta_client));
         Ok(router)
     }

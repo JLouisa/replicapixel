@@ -5,7 +5,7 @@ use crate::service::{
     redis::redis::{RedisCacheDriver, RedisSettings},
     stripe::stripe::{StripeClient, StripeSettings},
 };
-use loco_rs::app::AppContext;
+use loco_rs::{app::AppContext, Error, Result};
 use serde::Deserialize;
 
 use super::website::WebsiteBasicInfo;
@@ -20,26 +20,21 @@ pub struct Settings {
     pub redis: RedisSettings,
 }
 impl Settings {
-    pub fn init(ctx: &AppContext) -> Self {
-        let settings: Self =
-            match serde_json::from_value(ctx.config.settings.clone().expect("No Settings found")) {
-                Ok(settings) => settings,
-                Err(e) => {
-                    tracing::error!("Failed to parse settings: {}", e);
-                    std::process::exit(1);
-                }
-            };
-        settings
+    /// The `settings` section of the config. An error when it is missing or
+    /// does not match, so the app does not start without it.
+    pub fn init(ctx: &AppContext) -> Result<Self> {
+        let settings = ctx
+            .config
+            .settings
+            .clone()
+            .ok_or_else(|| Error::string("the config has no `settings` section"))?;
+        serde_json::from_value(settings)
+            .map_err(|err| Error::Message(format!("invalid `settings` in the config: {err}")))
     }
-    pub async fn redis(&self) -> RedisCacheDriver {
-        let redis_client = match RedisCacheDriver::new(&self.redis).await {
-            Ok(client) => client,
-            Err(e) => {
-                tracing::error!("Failed to create redis client: {}", e);
-                std::process::exit(1);
-            }
-        };
-        redis_client
+    pub async fn redis(&self) -> Result<RedisCacheDriver> {
+        RedisCacheDriver::new(&self.redis)
+            .await
+            .map_err(|err| Error::Message(format!("could not connect to Redis: {err}")))
     }
     pub async fn stripe(&self) -> StripeClient {
         StripeClient::new(&self.stripe)
@@ -53,7 +48,7 @@ impl Settings {
     pub fn meta_conversion_api(&self) -> MetaConversionApiClient {
         MetaConversionApiClient::new(&self.website.meta_pixel)
     }
-    pub async fn website(&self, ctx: &AppContext) -> Website {
-        Website::init(&self, &ctx).await
+    pub async fn website(&self, ctx: &AppContext) -> Result<Website> {
+        Website::init(self, ctx).await
     }
 }

@@ -138,7 +138,7 @@ impl Hooks for App {
         };
         use std::collections::BTreeMap;
 
-        let aws_settings = Settings::init(&ctx).aws;
+        let aws_settings = Settings::init(&ctx)?.aws;
         let credential = aws::Credential {
             key_id: aws_settings.access_key_id.to_string(),
             secret_key: aws_settings.secret_access_key.to_string(),

@@ -1,8 +1,7 @@
-use async_trait::async_trait;
 use derive_more::Constructor;
 use loco_rs::{
     app::AppContext,
-    cache::{drivers::CacheDriver, CacheError, CacheResult},
+    cache::{CacheError, CacheResult},
 };
 use redis::{
     aio::ConnectionManagerConfig,
@@ -164,66 +163,34 @@ impl RedisCacheDriver {
     }
 }
 
-#[async_trait]
-impl CacheDriver for RedisCacheDriver {
-    async fn contains_key(&self, key: &str) -> CacheResult<bool> {
-        let mut conn = self.client.clone();
-        let exists: bool = match conn.exists(key).await {
-            Ok(exists) => exists,
-            Err(_) => false,
-        };
-        Ok(exists)
-    }
-    async fn get(&self, key: &str) -> CacheResult<Option<String>> {
-        let mut conn = self.client.clone();
-        let result: Option<String> = match conn.get(key).await {
-            Ok(result) => result,
-            Err(_) => None,
-        };
-        Ok(result)
-    }
-
-    async fn insert(&self, key: &str, value: &str) -> CacheResult<()> {
-        let mut conn = self.client.clone();
-        let result: () = match conn.set(key, value).await {
-            Ok(result) => result,
-            Err(_) => (),
-        };
-        Ok(result)
-    }
-    async fn insert_with_expiry(
-        &self,
-        key: &str,
-        value: &str,
-        duration: Duration,
-    ) -> CacheResult<()> {
-        let mut conn = self.client.clone();
-        let ttl_secs = duration.as_secs() as usize;
-        let result: () = match conn.set_ex(key, value, ttl_secs as u64).await {
-            Ok(result) => result,
-            Err(_) => (),
-        };
-        Ok(result)
-    }
-    async fn remove(&self, key: &str) -> CacheResult<()> {
-        let mut conn = self.client.clone();
-        let result: () = match conn.del(key).await {
-            Ok(result) => result,
-            Err(_) => (),
-        };
-        Ok(result)
-    }
-    async fn clear(&self) -> CacheResult<()> {
-        let mut conn = self.client.clone();
-        let result: () = match conn.flushdb().await {
-            Ok(result) => result,
-            Err(_) => (),
-        };
-        Ok(result)
-    }
-}
-
 impl RedisCacheDriver {
+    /// Counts one more attempt at `key`, and says whether it is within `limit`
+    /// attempts per `window` (which starts at the first attempt). When Redis
+    /// cannot be reached the attempt is allowed: an outage must not lock
+    /// everyone out.
+    pub async fn count_attempt(&self, key: &str, limit: u64, window: Duration) -> bool {
+        let mut conn = self.client.clone();
+        let counted: RedisResult<(u64,)> = redis::pipe()
+            .atomic()
+            .cmd("SET")
+            .arg(key)
+            .arg(0)
+            .arg("EX")
+            .arg(window.as_secs())
+            .arg("NX")
+            .ignore()
+            .incr(key, 1)
+            .query_async(&mut conn)
+            .await;
+        match counted {
+            Ok((attempts,)) => attempts <= limit,
+            Err(err) => {
+                tracing::warn!(error = %err, "could not count an attempt in Redis; allowing it");
+                true
+            }
+        }
+    }
+
     pub async fn ping_redis(&self) -> RedisDbResult<()> {
         let mut conn = self.client.clone();
         let cmd = redis::cmd("PING");
@@ -251,11 +218,8 @@ impl RedisCacheDriver {
         let mut conn = self.client.clone();
         let time = time.unwrap_or(REDIS_TTL_SECONDS);
         let item = serde_json::to_string(value)?;
-        let result: () = match conn.set_ex(key.to_key(), item, time).await {
-            Ok(result) => result,
-            Err(_) => (),
-        };
-        Ok(result)
+        let _: () = conn.set_ex(key.to_key(), item, time).await?;
+        Ok(())
     }
     pub async fn get<T: DeserializeOwned + Send>(
         &self,

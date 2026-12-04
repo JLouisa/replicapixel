@@ -17,7 +17,7 @@ impl Initializer for Stripe {
     }
 
     async fn after_routes(&self, router: AxumRouter, ctx: &AppContext) -> Result<AxumRouter> {
-        let stripe_client = Settings::init(&ctx).stripe().await;
+        let stripe_client = Settings::init(ctx)?.stripe().await;
         let router = router.layer(Extension(stripe_client));
         Ok(router)
     }

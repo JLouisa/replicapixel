@@ -17,7 +17,7 @@ impl Initializer for S3 {
     }
 
     async fn after_routes(&self, router: AxumRouter, ctx: &AppContext) -> Result<AxumRouter> {
-        let s3_client = Settings::init(&ctx).aws_s3().await;
+        let s3_client = Settings::init(ctx)?.aws_s3().await;
         let router = router.layer(Extension(s3_client));
         Ok(router)
     }

@@ -110,7 +110,7 @@ impl Task for SettleStuck {
 pub async fn sweep(ctx: &AppContext, days: u64) -> Result<Report> {
     let sweep = Sweep {
         ctx,
-        fal: Settings::init(ctx).fal_ai(),
+        fal: Settings::init(ctx)?.fal_ai(),
         now: Utc::now(),
         look_back: Duration::from_secs(days * 24 * HOUR),
     };

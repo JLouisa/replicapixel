@@ -211,15 +211,14 @@ pub struct Website {
     pub website_home: WebsiteHome,
 }
 impl Website {
-    pub async fn init(settings: &Settings, ctx: &AppContext) -> Website {
-        let pricing: PricingViewList = match PlanModel::find_all(&ctx.db).await {
-            Ok(pricing) => pricing.into(),
-            Err(e) => {
-                tracing::error!("Failed to load pricing: {}", e);
-                std::process::exit(1);
-            }
-        };
-        Website {
+    pub async fn init(settings: &Settings, ctx: &AppContext) -> loco_rs::Result<Website> {
+        let pricing: PricingViewList = PlanModel::find_all(&ctx.db)
+            .await
+            .map_err(|err| {
+                loco_rs::Error::Message(format!("could not load the pricing plans: {err}"))
+            })?
+            .into();
+        Ok(Website {
             website_basic_info: settings.website.clone(),
             website_routes: WebsiteRoutes::init(),
             website_fields: WebsiteFormFields {
@@ -235,7 +234,7 @@ impl Website {
                 reviews: HomeReview::reviews(),
                 stats: HomeStats::default().web_ready(),
             },
-        }
+        })
     }
 }
 

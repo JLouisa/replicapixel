@@ -8,6 +8,7 @@ pub mod image;
 pub mod local_web_images;
 pub mod mailer_options;
 pub mod prompt_renderer;
+pub mod rate_limit;
 pub mod response;
 pub mod settings;
 pub mod sitemap;

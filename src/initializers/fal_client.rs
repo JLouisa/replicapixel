@@ -17,7 +17,7 @@ impl Initializer for FalAi {
     }
 
     async fn after_routes(&self, router: AxumRouter, ctx: &AppContext) -> Result<AxumRouter> {
-        let fal_ai_client = Settings::init(&ctx).fal_ai();
+        let fal_ai_client = Settings::init(ctx)?.fal_ai();
         let router = router.layer(Extension(fal_ai_client));
         Ok(router)
     }
