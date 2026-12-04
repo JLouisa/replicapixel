@@ -51,12 +51,12 @@ pub type PlanTranslationEntity = plans_translations::Entity;
 pub mod handled_stripe_events;
 pub type StripeEventModel = handled_stripe_events::Model;
 pub type StripeEventActiveModel = handled_stripe_events::ActiveModel;
-pub type StripeEventsEntity = user_credits::Entity;
+pub type StripeEventsEntity = handled_stripe_events::Entity;
 
 pub mod handled_fal_events;
 pub type FalEventModel = handled_fal_events::Model;
 pub type FalEventActiveModel = handled_fal_events::ActiveModel;
-pub type FalEventsEntity = user_credits::Entity;
+pub type FalEventsEntity = handled_fal_events::Entity;
 
 pub mod notification;
 pub type NotificationActiveModel = notification::ActiveModel;
@@ -84,3 +84,30 @@ pub type VideoModel = videos::Model;
 pub type VideoEntity = videos::Entity;
 
 pub mod join;
+
+/// Database for the tests that need a real one. They are `#[ignore]`d and
+/// change rows, so run them against a throwaway copy, never the dev database:
+///
+/// ```text
+/// TEST_DATABASE_URL=postgres://user:pass@localhost:5432/replicapixel_copy_test \
+///     cargo test --lib -- --ignored
+/// ```
+#[cfg(test)]
+pub(crate) mod test_db {
+    use sea_orm::{ConnectOptions, Database, DatabaseConnection};
+
+    pub async fn connect() -> DatabaseConnection {
+        let url = std::env::var("TEST_DATABASE_URL")
+            .expect("set TEST_DATABASE_URL to a throwaway copy of the database");
+        let name = url.rsplit('/').next().unwrap_or_default();
+        assert!(
+            name.contains("test"),
+            "refusing to run: the database name in TEST_DATABASE_URL must contain \"test\""
+        );
+        let mut options = ConnectOptions::new(url);
+        options.max_connections(20).sqlx_logging(false);
+        Database::connect(options)
+            .await
+            .expect("connect to TEST_DATABASE_URL")
+    }
+}

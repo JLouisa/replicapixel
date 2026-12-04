@@ -1,10 +1,10 @@
 pub use super::_entities::training_models::{ActiveModel, Entity, Model};
 use super::{
-    TrainingModelActiveModel, UserModel,
     _entities::{
         sea_orm_active_enums::{BasedOn, Ethnicity, EyeColor, ImageFormat, Sex, Status},
         training_models,
     },
+    TrainingModelActiveModel, UserModel,
 };
 use derive_more::{AsRef, Constructor};
 use sea_orm::{entity::prelude::*, Condition, QueryOrder};
@@ -356,4 +356,123 @@ impl ActiveModel {
     }
 }
 // implement your custom finders, selectors oriented logic here
-impl Entity {}
+impl Entity {
+    /// Marks an uploaded model that was never sent to fal as Training, in one
+    /// conditional update. `None` when it is no longer Pending or already has a
+    /// fal request: a second request for the same model (a double click, a
+    /// retry) must not start a second paid training.
+    pub async fn claim_for_training(
+        db: &impl ConnectionTrait,
+        id: i32,
+    ) -> ModelResult<Option<Model>> {
+        let claim = ActiveModel {
+            id: ActiveValue::Unchanged(id),
+            training_status: ActiveValue::Set(Status::Training),
+            is_verified: ActiveValue::Set(true),
+            updated_at: ActiveValue::Set(chrono::Utc::now().into()),
+            ..Default::default()
+        };
+        match Entity::update(claim)
+            .filter(training_models::Column::TrainingStatus.eq(Status::Pending))
+            .filter(training_models::Column::FalAiRequestId.is_null())
+            .exec(db)
+            .await
+        {
+            Ok(model) => Ok(Some(model)),
+            Err(DbErr::RecordNotUpdated) => Ok(None),
+            Err(err) => Err(err.into()),
+        }
+    }
+
+    /// Undoes `claim_for_training` when the model never reached fal, so the
+    /// user can try again.
+    pub async fn release_training_claim(db: &impl ConnectionTrait, id: i32) -> ModelResult<()> {
+        let release = ActiveModel {
+            id: ActiveValue::Unchanged(id),
+            training_status: ActiveValue::Set(Status::Pending),
+            updated_at: ActiveValue::Set(chrono::Utc::now().into()),
+            ..Default::default()
+        };
+        match Entity::update(release)
+            .filter(training_models::Column::FalAiRequestId.is_null())
+            .exec(db)
+            .await
+        {
+            Ok(_) | Err(DbErr::RecordNotUpdated) => Ok(()),
+            Err(err) => Err(err.into()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::test_db;
+    use futures::future::join_all;
+
+    async fn set_state(db: &DatabaseConnection, id: i32, status: Status, request_id: Option<&str>) {
+        ActiveModel {
+            id: ActiveValue::Unchanged(id),
+            training_status: ActiveValue::Set(status),
+            fal_ai_request_id: ActiveValue::Set(request_id.map(str::to_string)),
+            ..Default::default()
+        }
+        .update(db)
+        .await
+        .unwrap();
+    }
+
+    async fn status(db: &DatabaseConnection, id: i32) -> Status {
+        Entity::find_by_id(id)
+            .one(db)
+            .await
+            .unwrap()
+            .unwrap()
+            .training_status
+    }
+
+    #[tokio::test]
+    #[ignore = "needs TEST_DATABASE_URL, see models::test_db"]
+    #[serial_test::serial(database)]
+    async fn only_one_of_many_simultaneous_claims_wins() {
+        let db = test_db::connect().await;
+        let model = Entity::find()
+            .one(&db)
+            .await
+            .unwrap()
+            .expect("a TrainingModels row");
+        // An uploaded model that was never sent to fal.
+        set_state(&db, model.id, Status::Pending, None).await;
+
+        let claims = join_all((0..10).map(|_| Entity::claim_for_training(&db, model.id))).await;
+        let won = claims.iter().filter(|c| matches!(c, Ok(Some(_)))).count();
+        let errors = claims.iter().filter(|c| c.is_err()).count();
+        Entity::release_training_claim(&db, model.id).await.unwrap();
+        let after_release = status(&db, model.id).await;
+        let reclaimed = Entity::claim_for_training(&db, model.id).await.unwrap();
+
+        // Once fal has the training, the model can be neither claimed nor released.
+        set_state(&db, model.id, Status::Training, Some("fal-request")).await;
+        let claim_after_sent = Entity::claim_for_training(&db, model.id).await.unwrap();
+        Entity::release_training_claim(&db, model.id).await.unwrap();
+        let after_sent = status(&db, model.id).await;
+
+        model
+            .clone()
+            .into_active_model()
+            .reset_all()
+            .update(&db)
+            .await
+            .unwrap();
+
+        assert_eq!(
+            (won, errors),
+            (1, 0),
+            "exactly one claim wins, the rest are refused"
+        );
+        assert_eq!(after_release, Status::Pending);
+        assert!(reclaimed.is_some(), "a released model can be claimed again");
+        assert!(claim_after_sent.is_none());
+        assert_eq!(after_sent, Status::Training);
+    }
+}

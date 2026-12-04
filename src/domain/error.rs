@@ -192,6 +192,10 @@ impl From<MediaGenerationError> for loco_rs::Error {
                 StatusCode::INTERNAL_SERVER_ERROR,
                 ErrorDetail::new("Error", &e.to_string()),
             ),
+            MediaGenerationError::NothingAccepted => loco_rs::Error::CustomError(
+                StatusCode::BAD_GATEWAY,
+                ErrorDetail::new("Error", &err.to_string()),
+            ),
             MediaGenerationError::DatabaseError(db_err) => loco_rs::Error::DB(db_err),
             MediaGenerationError::ConfigError(msg) => loco_rs::Error::CustomError(
                 StatusCode::PAYMENT_REQUIRED,

@@ -98,6 +98,17 @@ impl ImageNewList {
     pub fn amount(&self) -> i32 {
         self.0.len() as i32
     }
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+    /// Total cost of the images in this list that `other` does not have (by pid).
+    pub fn cost_of_missing_from(&self, other: &ImageNewList) -> i32 {
+        self.0
+            .iter()
+            .filter(|image| !other.0.iter().any(|kept| kept.pid == image.pid))
+            .map(|image| image.image_cost)
+            .sum()
+    }
     pub async fn save_all(&self, txn: &DatabaseTransaction) -> Result<(), DbErr> {
         let models: Vec<ActiveModel> = self
             .clone()

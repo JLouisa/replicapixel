@@ -10,11 +10,12 @@ use tokio::process::Command;
 use crate::service::fal_ai::fal_client::FalAiClientError;
 use crate::{
     domain::{
-        dal::load_user_credits_by_user_id, domain_services::image_generation::MediaGenerationError,
+        dal::load_user_credits_by_user_id,
+        domain_services::image_generation::{refund_after_failure, MediaGenerationError},
     },
     models::{
-        images::UserPrompt, UserCreditModel, UserModel,
-        _entities::sea_orm_active_enums::AspectRatio, videos::VideoNew, VideoModel,
+        _entities::sea_orm_active_enums::AspectRatio, images::UserPrompt, videos::VideoNew,
+        UserCreditEntity, UserCreditModel, UserModel, VideoModel,
     },
     service::fal_ai::fal_client::{FalAiClient, FalVideoSend, QueueResponse, WebhookPayload},
 };
@@ -57,29 +58,37 @@ impl VideoGenerationService {
         request: impl VideoGenerationTrait,
         user: &UserModel,
     ) -> Result<(UserCreditModel, VideoModel), MediaGenerationError> {
-        // Prepare Video request
         let video_request = request.process(user);
+        let cost = video_request.cost();
 
-        // Cost and Video amount from request
-        let txn = ctx.db.begin().await?;
-        let user_credits = load_user_credits_by_user_id(&txn, user.id).await?;
-        if user_credits.credit_amount < video_request.cost() {
-            txn.rollback().await?;
-            return Err(MediaGenerationError::InsufficientCredits);
-        }
+        // 1. Take the credits first, in one conditional update, so two requests
+        //    at the same time cannot both spend the same credits.
+        let credits = UserCreditEntity::spend_credits(&ctx.db, user.id, cost)
+            .await?
+            .ok_or(MediaGenerationError::InsufficientCredits)?;
 
-        // Retry sending to Fal AI
+        // 2. Send to fal, with no database transaction open during the request.
         let fal_video_send: FalVideoSend = video_request.clone().into();
-        let fal_response = fal_ai_client
+        let queued = match fal_ai_client
             .send_queue_webhook_with_retries::<FalVideoSend, QueueResponse>(&fal_video_send, 3)
-            .await?;
+            .await
+        {
+            Ok(queued) => queued,
+            Err(err) => {
+                refund_after_failure(ctx, user.id, cost, 0).await;
+                return Err(err.into());
+            }
+        };
 
-        // Update user's credits in DB
-        let video = video_request.save(&txn, &fal_response).await?;
-        let updated_user_credits = user_credits.deduct_credits(&txn, &video).await?;
-
-        txn.commit().await?;
-        Ok((updated_user_credits, video))
+        // 3. Save the video. If that fails, the user would never see it, so
+        //    they get their credits back.
+        match video_request.save(&ctx.db, &queued).await {
+            Ok(video) => Ok((credits, video)),
+            Err(err) => {
+                refund_after_failure(ctx, user.id, cost, 0).await;
+                Err(err.into())
+            }
+        }
     }
 
     pub async fn test(

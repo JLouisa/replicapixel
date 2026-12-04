@@ -10,7 +10,7 @@ use crate::models::transactions::TransactionDomain;
 use crate::models::users::UserPid;
 use crate::models::{
     PlanModel, StripeEventActiveModel, StripeEventModel, TransactionActiveModel, TransactionModel,
-    UserCreditModel, UserModel,
+    UserCreditEntity, UserCreditModel, UserModel,
 };
 
 use stripe::{CheckoutSessionPaymentStatus, Event, EventObject, EventType};
@@ -170,7 +170,7 @@ impl StripeWebhookService {
                             let db_txn = ctx.db.begin().await?;
 
                             // Extract and process Metadata
-                            let (user, user_credits, plan) =
+                            let (user, _user_credits, plan) =
                                 extract_and_process_metadata(&db_txn, &session).await?;
 
                             // --- Create the Transaction Record ---
@@ -196,9 +196,15 @@ impl StripeWebhookService {
                             let saved_transaction = save_txn(&db_txn, &transaction).await?;
 
                             // --- Update User Credits/Entitlements ---
-                            user_credits
-                                .update_credits_with_transaction(&saved_transaction, &db_txn)
-                                .await?;
+                            // One atomic update, so a generation running at the
+                            // same time cannot overwrite the purchased credits.
+                            UserCreditEntity::add_credits(
+                                &db_txn,
+                                user.id,
+                                saved_transaction.credit_amount,
+                                saved_transaction.model_amount,
+                            )
+                            .await?;
 
                             // --- Create Handled Stripe Event (for Idempotency) ---
                             create_hse(&session_id.to_string(), &db_txn).await?;

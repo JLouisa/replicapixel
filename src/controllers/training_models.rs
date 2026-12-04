@@ -8,7 +8,7 @@ use crate::models::_entities::training_models::{Entity, Model};
 use crate::models::join::user_credits_models::load_user_and_one_training_model;
 use crate::models::training_models::TrainingFormParam;
 use crate::models::users::UserPid;
-use crate::models::UserModel;
+use crate::models::{TrainingModelEntity, UserCreditEntity, UserCreditModel, UserModel};
 use crate::service::aws::s3::{AwsS3, PresignedUrlRequest, PresignedUrlSafe, S3Key};
 use crate::service::fal_ai::fal_client::{FalAiClient, FluxLoraTrainingSchema, QueueResponse};
 use crate::views;
@@ -16,6 +16,7 @@ use axum::{debug_handler, http::StatusCode, response::IntoResponse, Extension, J
 use loco_rs::prelude::*;
 
 const PRE_SIGNED_EXP_TIME: u64 = 60 * 60 * 3; // 3 hours
+const NO_TRAININGS_LEFT: &str = "No model trainings left";
 
 pub mod routes {
     use serde::{Deserialize, Serialize};
@@ -87,6 +88,13 @@ pub async fn upload_training(
 
     let user = UserModel::find_by_pid(&ctx.db, &auth.claims.pid).await?;
 
+    // Turn the user away before the upload if they have no training left. The
+    // training itself is taken when the model is sent to fal.
+    let credits = UserCreditModel::find_by_user_id(&ctx.db, user.id).await?;
+    if credits.model_amount < 1 {
+        return Err(Error::BadRequest(NO_TRAININGS_LEFT.to_string()));
+    }
+
     //1. Generate Pre-Signed URL
     let pre_url_request = PresignedUrlRequest::from(&params);
     let (pre_url, s3_key) = s3_client
@@ -116,7 +124,7 @@ pub async fn upload_training_completed(
     State(ctx): State<AppContext>,
 ) -> Result<Response> {
     let user_pid = UserPid::new(&auth.claims.pid);
-    let (_user, train) =
+    let (user, train) =
         load_user_and_one_training_model(&ctx.db, &user_pid, training_model_pid).await?;
 
     //1. Check if file exists
@@ -126,31 +134,79 @@ pub async fn upload_training_completed(
         return Ok((StatusCode::NOT_FOUND, "Model not found").into_response());
     }
 
-    //1. Update Training Model
+    //2. Claim the model and take one training from the user, together. Both
+    //   are conditional updates, so a second request for the same model (a
+    //   double click, a retry) cannot start a second paid training.
     let txn = ctx.db.begin().await?;
-    let verified_train = train.upload_completed(&txn).await?;
-
-    //2. Generate Pre-Signed URL
-    let exp_time = Some(PRE_SIGNED_EXP_TIME);
-    let pre_url = s3_client.get_object_pre(&s3_key, exp_time).await?;
-    let train_schema = FluxLoraTrainingSchema::from_training(&verified_train, pre_url);
-
-    //3. Send training model to Fal AI Queue
-    let queue = fal_ai_client
-        .send_queue_webhook_all::<FluxLoraTrainingSchema, QueueResponse>(&train_schema)
-        .await?;
-
-    //4. Save Fal AI response in Database
-    let _ = verified_train
-        .update_model_to_training(&txn, &queue)
-        .await?;
+    let Some(claimed) = TrainingModelEntity::claim_for_training(&txn, train.id).await? else {
+        txn.rollback().await?;
+        return Ok(handle_general_response_text(
+            StatusCode::OK,
+            None,
+            Some("This model was already sent for training".into()),
+        )
+        .into_response());
+    };
+    if UserCreditEntity::spend_model_training(&txn, user.id)
+        .await?
+        .is_none()
+    {
+        txn.rollback().await?;
+        return Err(Error::BadRequest(NO_TRAININGS_LEFT.to_string()));
+    }
     txn.commit().await?;
 
-    //5. Send response back to user
+    //3. Send the training to fal, with no database transaction open. If fal
+    //   does not take it, the model goes back to Pending and the user gets the
+    //   training back, so they can try again.
+    let sent = async {
+        let pre_url = s3_client
+            .get_object_pre(&s3_key, Some(PRE_SIGNED_EXP_TIME))
+            .await?;
+        let train_schema = FluxLoraTrainingSchema::from_training(&claimed, pre_url);
+        let queued = fal_ai_client
+            .send_queue_webhook_all::<FluxLoraTrainingSchema, QueueResponse>(&train_schema)
+            .await?;
+        Ok::<_, Error>(queued)
+    }
+    .await;
+    let queued = match sent {
+        Ok(queued) => queued,
+        Err(err) => {
+            give_training_back(&ctx, claimed.id, user.id).await;
+            return Err(err);
+        }
+    };
+
+    //4. Save the fal request, which the training webhook looks the model up by.
+    claimed.update_model_to_training(&ctx.db, &queued).await?;
+
     Ok(
         handle_general_response_text(StatusCode::OK, None, Some("Successfully saved".into()))
             .into_response(),
     )
+}
+
+/// Puts a claimed model back to Pending and gives the user their training
+/// back, after fal did not take it. Logs instead of failing: the caller is
+/// already returning the original error.
+async fn give_training_back(ctx: &AppContext, training_model_id: i32, user_id: i32) {
+    let result = async {
+        let txn = ctx.db.begin().await?;
+        TrainingModelEntity::release_training_claim(&txn, training_model_id).await?;
+        UserCreditEntity::add_credits(&txn, user_id, 0, 1).await?;
+        txn.commit().await?;
+        Ok::<_, Error>(())
+    }
+    .await;
+    if let Err(err) = result {
+        tracing::error!(
+            training_model_id,
+            user_id,
+            error = %err,
+            "could not give the training back after fal did not take it; fix by hand"
+        );
+    }
 }
 
 #[debug_handler]

@@ -5,8 +5,10 @@ use crate::domain::mailer_options::MailerOptions;
 use crate::domain::website::Website;
 use crate::mailers::transaction::CheckoutMailer;
 use crate::models::_entities::sea_orm_active_enums::Status;
-use crate::models::join::user_credits_models::load_user_and_credits_with_user_id;
-use crate::models::{ImageModel, TrainingModelActiveModel, TrainingModelModel, VideoModel};
+use crate::models::user_credits::CostCreditsTrait;
+use crate::models::{
+    ImageModel, TrainingModelActiveModel, TrainingModelModel, UserCreditEntity, VideoModel,
+};
 use crate::service::aws::s3::{AwsS3, S3Key};
 use crate::service::fal_ai::fal_client::{FalAiClient, FluxApiWebhookResponse, StatusResponse};
 use crate::service::meta::meta::{EventData, UserData};
@@ -151,14 +153,7 @@ pub async fn fal_ai_video(
             // let error_payload = response.error();
 
             let db_txn = ctx.db.begin().await?;
-
-            // Get User and Image
-            let (_, user_credits) =
-                load_user_and_credits_with_user_id(&db_txn, &None, &Some(video.user_id)).await?;
-
-            // --- Update User Credits/Entitlements ---
-            user_credits.failed_update_credits(&db_txn, &video).await?;
-
+            UserCreditEntity::add_credits(&db_txn, video.user_id, video.cost(), 0).await?;
             video.update_fal_video_url_failed(&db_txn).await?;
 
             db_txn.commit().await?;
@@ -220,9 +215,7 @@ pub async fn fal_ai_image(
     // stuck in Processing forever): mark it failed and refund the credit.
     let Some(image_url) = image_url else {
         let db_txn = ctx.db.begin().await?;
-        let (_, user_credits) =
-            load_user_and_credits_with_user_id(&db_txn, &None, &Some(image.user_id)).await?;
-        user_credits.failed_update_credits(&db_txn, &image).await?;
+        UserCreditEntity::add_credits(&db_txn, image.user_id, image.cost(), 0).await?;
         image
             .update_fal_image_url(&db_txn, None, Status::Failed)
             .await?;
@@ -292,11 +285,7 @@ pub async fn fal_ai_training(
             tracing::error!("Status Error");
             let db_txn = ctx.db.begin().await?;
             let train = train.update_failed_fal_ai_training_webhook(&db_txn).await?;
-            let (_, user_credits) =
-                load_user_and_credits_with_user_id(&db_txn, &None, &Some(train.user_id)).await?;
-            user_credits
-                .failed_update_credits_training_model(&db_txn)
-                .await?;
+            UserCreditEntity::add_credits(&db_txn, train.user_id, 0, 1).await?;
             db_txn.commit().await?;
 
             s3_client

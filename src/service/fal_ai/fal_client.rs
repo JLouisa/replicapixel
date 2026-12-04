@@ -426,64 +426,42 @@ impl FalAiClient {
         Ok(response)
     }
 
-    pub async fn send_image_queue_many_async(
-        &self,
-        list: &ImageNewList,
-    ) -> Result<ImageNewList, FalAiClientError> {
-        let futures = list.clone().into_inner().into_iter().map(|mut item| {
-            let body = item.clone().into();
-            let client = self.clone();
-            async move {
-                match client
-                    .send_queue_webhook_all::<FluxLoraImageGenerate, QueueResponse>(&body)
-                    .await
-                {
-                    Ok(response) => {
-                        item.fal_ai_request_id = Some(response.request_id);
-                        Ok(item)
-                    }
-                    Err(e) => Err(e),
+    /// Sends every image to fal at once; the ones fal does not accept are sent
+    /// one more time. Returns the accepted images, each with its fal request id.
+    pub async fn send_images(&self, images: &ImageNewList) -> ImageNewList {
+        let mut accepted = self.send_images_once(images.as_ref()).await;
+        // Matched by pid: the accepted copies now carry a request id, so
+        // comparing whole images would count every image as missing.
+        let missing: Vec<ImageNew> = images
+            .as_ref()
+            .iter()
+            .filter(|image| !accepted.iter().any(|done| done.pid == image.pid))
+            .cloned()
+            .collect();
+        if !missing.is_empty() {
+            accepted.extend(self.send_images_once(&missing).await);
+        }
+        ImageNewList::new(accepted)
+    }
+
+    async fn send_images_once(&self, images: &[ImageNew]) -> Vec<ImageNew> {
+        let requests = images.iter().map(|image| async move {
+            let body = FluxLoraImageGenerate::from(image.clone());
+            match self
+                .send_queue_webhook_all::<FluxLoraImageGenerate, QueueResponse>(&body)
+                .await
+            {
+                Ok(queued) => Some(ImageNew {
+                    fal_ai_request_id: Some(queued.request_id),
+                    ..image.clone()
+                }),
+                Err(err) => {
+                    tracing::error!(image = %image.pid, error = ?err, "fal did not accept the image");
+                    None
                 }
             }
         });
-
-        let results: Vec<Result<ImageNew, FalAiClientError>> = join_all(futures).await;
-
-        // Collect only successful results
-        let mut successful: Vec<ImageNew> = Vec::new();
-        for res in results {
-            match res {
-                Ok(item) => successful.push(item),
-                Err(e) => tracing::error!("Failed to send image queue: {:?}", e),
-            }
-        }
-        Ok(ImageNewList::new(successful))
-    }
-
-    pub async fn retry(
-        &self,
-        mut response: ImageNewList,
-        list_img: &ImageNewList,
-    ) -> Result<ImageNewList, FalAiClientError> {
-        if response.as_ref().len() != list_img.as_ref().len() {
-            let missing_images: Vec<ImageNew> = list_img
-                .as_ref()
-                .iter()
-                .filter(|item| !response.as_ref().contains(item))
-                .cloned()
-                .collect();
-            let missing_images = ImageNewList::new(missing_images);
-
-            // second request
-            let second_try = self.send_image_queue_many_async(&missing_images).await?;
-
-            // Extend response manually
-            let mut response_inner = response.into_inner();
-            response_inner.extend(second_try.into_inner());
-            response = ImageNewList::new(response_inner);
-        }
-
-        Ok(response)
+        join_all(requests).await.into_iter().flatten().collect()
     }
 
     pub async fn request_result_training(
@@ -974,5 +952,108 @@ impl DurationSeconds {
 impl Default for DurationSeconds {
     fn default() -> Self {
         Self::Eight
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::images::SysPrompt;
+    use axum::response::IntoResponse;
+    use std::collections::HashSet;
+    use std::sync::{Arc, Mutex};
+
+    /// A fal stand-in that rejects each prompt in `rejections` that many times,
+    /// then accepts it. Returns its URL and every prompt it received.
+    async fn fake_fal(
+        rejections: HashMap<&'static str, usize>,
+    ) -> (String, Arc<Mutex<Vec<String>>>) {
+        let received = Arc::new(Mutex::new(Vec::new()));
+        let rejections = Arc::new(Mutex::new(rejections));
+        let log = received.clone();
+        let app =
+            axum::Router::new().fallback(move |axum::Json(body): axum::Json<serde_json::Value>| {
+                let (rejections, log) = (rejections.clone(), log.clone());
+                async move {
+                    let prompt = body["prompt"].as_str().unwrap_or_default().to_string();
+                    log.lock().unwrap().push(prompt.clone());
+                    if let Some(left) = rejections.lock().unwrap().get_mut(prompt.as_str()) {
+                        if *left > 0 {
+                            *left -= 1;
+                            return axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response();
+                        }
+                    }
+                    axum::Json(serde_json::json!({
+                        "status": "IN_QUEUE", "request_id": format!("req-{prompt}"),
+                        "response_url": "", "status_url": "", "cancel_url": "",
+                        "logs": null, "metrics": {}, "queue_position": 0
+                    }))
+                    .into_response()
+                }
+            });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        (url, received)
+    }
+
+    fn client(queue_url: &str) -> FalAiClient {
+        let settings = FalAiSettings {
+            fal_key: "test".into(),
+            fal_queue_url: queue_url.into(),
+            generate_image_url: String::new(),
+            training_model_url: String::new(),
+            webhook_url: "?fal_webhook=".into(),
+        };
+        FalAiClient::new(&settings, &WebsiteBasicInfo::default())
+    }
+
+    fn images(count: usize) -> ImageNewList {
+        ImageNewList::new(
+            (0..count)
+                .map(|i| ImageNew {
+                    pid: uuid::Uuid::new_v4(),
+                    sys_prompt: SysPrompt::new(format!("p{i}")),
+                    ..Default::default()
+                })
+                .collect(),
+        )
+    }
+
+    fn sorted(received: &Arc<Mutex<Vec<String>>>) -> Vec<String> {
+        let mut prompts = received.lock().unwrap().clone();
+        prompts.sort();
+        prompts
+    }
+
+    #[tokio::test]
+    async fn resends_only_the_images_fal_rejected() {
+        let (url, received) = fake_fal(HashMap::from([("p1", 1), ("p3", 1)])).await;
+        let images = images(4);
+
+        let accepted = client(&url).send_images(&images).await;
+
+        let pids =
+            |list: &ImageNewList| list.as_ref().iter().map(|i| i.pid).collect::<HashSet<_>>();
+        assert_eq!(accepted.as_ref().len(), 4, "each image exactly once");
+        assert_eq!(pids(&accepted), pids(&images));
+        assert!(accepted
+            .as_ref()
+            .iter()
+            .all(|i| i.fal_ai_request_id.is_some()));
+        // Four first tries plus one retry each for p1 and p3. The old retry sent
+        // every image again (eight requests) and returned duplicates.
+        assert_eq!(sorted(&received), ["p0", "p1", "p1", "p2", "p3", "p3"]);
+    }
+
+    #[tokio::test]
+    async fn leaves_out_images_rejected_twice() {
+        let (url, received) = fake_fal(HashMap::from([("p0", 2)])).await;
+
+        let accepted = client(&url).send_images(&images(2)).await;
+
+        assert_eq!(accepted.as_ref().len(), 1);
+        assert_eq!(accepted.as_ref()[0].sys_prompt.as_ref(), "p1");
+        assert_eq!(sorted(&received), ["p0", "p0", "p1"]);
     }
 }
