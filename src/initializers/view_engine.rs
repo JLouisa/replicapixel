@@ -8,6 +8,8 @@ use loco_rs::{
 };
 use tracing::info;
 
+use crate::domain::web_images::web_image_filter;
+
 const I18N_DIR: &str = "assets/i18n";
 const I18N_SHARED: &str = "assets/i18n/shared.ftl";
 #[allow(clippy::module_name_repetitions)]
@@ -22,6 +24,18 @@ impl Initializer for ViewEngineInitializer {
     async fn after_routes(&self, router: AxumRouter, _ctx: &AppContext) -> Result<AxumRouter> {
         #[allow(unused_mut)]
         let mut tera_engine = engines::TeraView::build()?;
+        // `{{ key | web_image }}` turns a website image key into a URL.
+        #[cfg(debug_assertions)]
+        tera_engine
+            .tera
+            .lock()
+            .expect("lock")
+            .register_filter("web_image", web_image_filter);
+        #[cfg(not(debug_assertions))]
+        tera_engine
+            .tera
+            .register_filter("web_image", web_image_filter);
+
         if std::path::Path::new(I18N_DIR).exists() {
             let arc = ArcLoader::builder(&I18N_DIR, unic_langid::langid!("en-US"))
                 .shared_resources(Some(&[I18N_SHARED.into()]))

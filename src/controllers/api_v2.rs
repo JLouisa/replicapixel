@@ -496,6 +496,12 @@ async fn packs(
         Ok(web) => web.packs().clone(),
         Err(_) => PackModel::find_all_translated(&ctx.db, &lang).await?.into(),
     };
+    // The database holds image keys; the studio needs URLs.
+    let packs: Vec<_> = packs
+        .into_inner()
+        .into_iter()
+        .map(|pack| pack.with_image_urls())
+        .collect();
     format::json(packs)
 }
 

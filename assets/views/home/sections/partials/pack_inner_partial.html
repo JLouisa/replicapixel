@@ -18,7 +18,7 @@
       class="w-72 h-full bg-dark-base shadow-md rounded-xl overflow-hidden flex flex-col duration-500 hover:scale-105 hover:shadow-xl cursor-pointer"
     >
       <img
-        src="{{ pack.main_image | safe }}"
+        src="{{ pack.main_image | web_image | safe }}"
         alt="pack"
         class="h-80 w-72 object-cover rounded-t-xl"
         loading="lazy"

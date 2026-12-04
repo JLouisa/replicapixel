@@ -2,6 +2,7 @@ use chrono::Datelike;
 use chrono::Local;
 use serde::Serialize;
 
+use crate::domain::web_images::local_web_image_url;
 use crate::models::UserModel;
 use crate::models::_entities::sea_orm_active_enums::Currency;
 use crate::views::payment::PricingView;
@@ -39,9 +40,8 @@ impl Default for MailerOptions {
         Self {
             from_mail: String::new(),
             to_mail: String::new(),
-            logo_url: Some(String::from(
-                "https://d2npyy9ae7osp9.cloudfront.net/others/logo.svg",
-            )),
+            // Set by `website()`, which knows the site's address.
+            logo_url: None,
             current_year: Some(Local::now().year()),
             company_address_line1: Some("Netherland".to_string()),
             company_address_line2: Some("Netherland".to_string()),
@@ -66,8 +66,12 @@ impl MailerOptions {
         Self::default()
     }
     pub fn website(self, website: &Website) -> Self {
+        // Emails are opened long after they are sent, so the logo comes from
+        // the site itself rather than from CloudFront or S3, which may be gone.
+        let site = website.website_basic_info.site.trim_end_matches('/');
         Self {
             from_mail: website.website_basic_info.from_mail(),
+            logo_url: Some(format!("{site}{}", local_web_image_url("others/logo.svg"))),
             website: Some(website.clone()),
             ..self
         }

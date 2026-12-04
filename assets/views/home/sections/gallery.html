@@ -17,7 +17,7 @@
           <img
             class="rounded-md lg:rounded-lg self-stretch {% if is_aspect %}aspect-square{% else %}aspect-[2/3]{% endif %} {% if not loop.last %}flex-1{% endif %}"
             style="object-fit: cover"
-            src="{{ image_url | safe }}"
+            src="{{ image_url | web_image | safe }}"
             alt="Gallery image {{ loop.index }}"
           />
         </div>

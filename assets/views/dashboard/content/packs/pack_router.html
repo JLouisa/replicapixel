@@ -16,8 +16,8 @@
        so quotes in titles or descriptions cannot break out of the handler. #}
     data-pid="{{ pack.pid }}"
     data-user-credits="{{ options.user_credits.credit_amount }}"
-    data-main-image="{{ pack.main_image }}"
-    data-images="{{ pack.images | default(value=[]) | join(sep=',') }}"
+    data-main-image="{{ pack.main_image | web_image }}"
+    data-images="{{ pack.images | default(value=[]) | web_image | join(sep=',') }}"
     data-title="{{ pack.title }}"
     data-used="{{ pack.used }}"
     data-popular="{{ pack.is_popular | default(value=false) }}"
@@ -28,7 +28,7 @@
     onclick="const d = this.dataset; packDialog(d.pid, Number(d.userCredits), d.mainImage, d.images, d.title, d.used, d.popular, d.description, Number(d.credits), Number(d.numImages), d.features)"
   >
     <img
-      src="{{ pack.main_image | safe }}"
+      src="{{ pack.main_image | web_image | safe }}"
       alt='{{ t(key="packs-card-image-alt", lang=lang) }}'
       class="h-80 w-72 object-cover rounded-t-xl"
     />

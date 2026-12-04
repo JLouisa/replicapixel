@@ -33,6 +33,9 @@ const WEB_IMAGES_TTL_SECONDS: u64 = match !cfg!(debug_assertions) {
     true => 3600,
     false => 60,
 };
+/// For web images built while the database could not be read: short, so the
+/// homepage shows the real packs and pricing again soon after it recovers.
+const WEB_IMAGES_DEGRADED_TTL_SECONDS: u64 = 30;
 const REDIS_TTL_SECONDS: u64 = match !cfg!(debug_assertions) {
     true => 3600 * 24,
     false => 60,
@@ -358,16 +361,17 @@ async fn fetch_and_cache_web_images(
     key: &RedisKey,
     cache: &RedisCacheDriver,
 ) -> CacheResult<WebImages> {
-    let images = WebImages::web_images(&ctx.db, lang, &cache).await;
+    let (images, is_degraded) = WebImages::web_images(&ctx.db, lang, &cache).await;
+    let ttl = if is_degraded {
+        WEB_IMAGES_DEGRADED_TTL_SECONDS
+    } else {
+        WEB_IMAGES_TTL_SECONDS
+    };
     match serde_json::to_string(&images) {
         Ok(serialized) => {
             if let Err(e) = ctx
                 .cache
-                .insert_with_expiry(
-                    &key.to_key(),
-                    &serialized,
-                    Duration::from_secs(WEB_IMAGES_TTL_SECONDS),
-                )
+                .insert_with_expiry(&key.to_key(), &serialized, Duration::from_secs(ttl))
                 .await
             {
                 tracing::error!("Failed to write web images to cache: {}", e);

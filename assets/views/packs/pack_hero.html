@@ -41,7 +41,7 @@ website.website_routes.dashboard_routes.sidebar.packs %} {% set pack = options.p
         <div class="w-full md:w-1/2 px-4 mb-8 hidden md:block">
           <!-- Main Image -->
           <img
-            src="{{ pack.main_image }}"
+            src="{{ pack.main_image | web_image }}"
             alt="Product"
             class="w-full h-auto object-cover rounded-lg shadow-lg mb-4"
             id="mainImage-{{ pack.pid }}"
@@ -70,7 +70,7 @@ website.website_routes.dashboard_routes.sidebar.packs %} {% set pack = options.p
           <div class="w-full md:w-1/2 px-4 mb-8 md:hidden">
             <!-- Main Image -->
             <img
-              src="{{ pack.main_image }}"
+              src="{{ pack.main_image | web_image }}"
               alt="Product"
               class="w-full h-auto object-cover rounded-lg shadow-lg mb-4"
               id="mainImage-{{ pack.pid }}"

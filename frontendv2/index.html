@@ -9,6 +9,8 @@
     <script>
       document.documentElement.setAttribute("data-theme", localStorage.getItem("theme") || "dark");
     </script>
+    <!-- Served by the Rust server: swaps CDN/S3 images that fail for the local copy. -->
+    <script src="/static/js/image-fallback.js"></script>
   </head>
   <body>
     <noscript>You need to enable JavaScript to run this app.</noscript>

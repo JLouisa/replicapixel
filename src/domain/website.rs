@@ -1,6 +1,6 @@
 use derive_more::Constructor;
 use loco_rs::app::AppContext;
-use rand::rngs::ThreadRng;
+use rand::seq::{IndexedRandom, SliceRandom};
 use rand::{rng, Rng};
 use sea_orm::DatabaseConnection;
 use serde::{Deserialize, Serialize};
@@ -24,13 +24,14 @@ use crate::controllers::{
     policy::routes::PolicyRoutes, training_models::routes::TrainingModelRoutes,
 };
 use crate::domain::features::{FeatureView, FeatureViewList};
+use crate::domain::local_web_images::LocalWebImages;
 use crate::domain::settings::Settings;
 use crate::middleware::cookie::CookieConsent;
-use crate::models::users::{LoginParams, RegisterParams};
-use crate::models::PlanModel;
 use crate::models::_entities::sea_orm_active_enums::ImageSize;
 use crate::models::_entities::sea_orm_active_enums::Language;
 use crate::models::_entities::sea_orm_active_enums::{BasedOn, Emotion, Ethnicity, EyeColor, Sex};
+use crate::models::users::{LoginParams, RegisterParams};
+use crate::models::PlanModel;
 use crate::service::fal_ai::fal_client::FalAiImageModel;
 use crate::service::redis::redis::RedisCacheDriver;
 use crate::views::auth::{UserCreditsView, UserView};
@@ -246,6 +247,18 @@ pub struct WebGallery {
     images_r3: Vec<String>,
     images_r4: Vec<String>,
 }
+impl WebGallery {
+    const ROW_LEN: usize = 6;
+
+    /// Lays `images` out as 5 rows of 6, repeating them when there are fewer
+    /// than 30 and leaving out the rest when there are more. No images gives
+    /// empty rows, never a panic.
+    pub fn from_images(images: &[String]) -> Self {
+        let mut tiles = images.iter().cycle().take(5 * Self::ROW_LEN).cloned();
+        let mut row = || tiles.by_ref().take(Self::ROW_LEN).collect::<Vec<_>>();
+        Self::new(row(), row(), row(), row(), row())
+    }
+}
 
 #[derive(Debug, Serialize, Deserialize, Constructor, Clone)]
 struct WebBeforeAfter {
@@ -268,16 +281,19 @@ impl WebImages {
     pub fn packs(&self) -> &PackViewList {
         &self.packs
     }
+    /// Builds the homepage images. The flag is `true` when packs or plans could
+    /// not be loaded (database unreachable): cache that result only briefly.
     pub async fn web_images(
         db: &DatabaseConnection,
         lang: &Language,
         cache: &RedisCacheDriver,
-    ) -> WebImages {
+    ) -> (WebImages, bool) {
         // Loading functions concurrently.
         let (packs_result, plans_result) = join!(
             load_packs_translated(db, lang, cache),
             load_pricing_translated(db, lang, cache)
         );
+        let is_degraded = packs_result.is_err() || plans_result.is_err();
 
         let packs: PackViewList = match packs_result {
             Ok(packs) => packs,
@@ -297,14 +313,18 @@ impl WebImages {
 
         let web_stats = HomeStats::default().web_ready();
 
-        // Randomize gallary images
-        let mut packs_cloned = packs.clone().into_inner();
-        let mut rng = rng();
-        let web_images0 = get_web_img_urls(&mut rng, &mut packs_cloned);
-        let web_images1 = get_web_img_urls(&mut rng, &mut packs_cloned);
-        let web_images2 = get_web_img_urls(&mut rng, &mut packs_cloned);
-        let web_images3 = get_web_img_urls(&mut rng, &mut packs_cloned);
-        let web_images4 = get_web_img_urls(&mut rng, &mut packs_cloned);
+        // The gallery shows one random image from each pack. Without pack images
+        // (database unreachable or empty), it uses the repo copy of the images.
+        // Everything in WebImages is a key: templates turn keys into URLs with
+        // the `web_image` filter (see domain::web_images). The ThreadRng stays a
+        // temporary: it is not Send, so it must not be held across the await.
+        let pack_list: &Vec<PackView> = packs.as_ref();
+        let mut gallery_images = one_image_per_pack(&mut rng(), pack_list);
+        if gallery_images.is_empty() {
+            let local = LocalWebImages::load().await;
+            gallery_images = local.pick_gallery_images(&mut rng());
+        }
+        let gallery = WebGallery::from_images(&gallery_images);
 
         //     String::from("https://d2npyy9ae7osp9.cloudfront.net/gallery/nature-hero.webp"),
         //     String::from("https://d2npyy9ae7osp9.cloudfront.net/gallery/corporate-headshot.webp"),
@@ -346,38 +366,38 @@ impl WebImages {
         //     String::from("https://d2npyy9ae7osp9.cloudfront.net/packs/sexy+halloween/f861732f-79ed-4c0d-904d-c43b714807c8.webp"),
         // ];
 
-        let hero_panel = vec![
-            String::from("https://d2npyy9ae7osp9.cloudfront.net/packs/sexy+halloween/a22ec84c-dcd7-4cbd-b872-1963aa140355.webp"),
-            String::from("https://d2npyy9ae7osp9.cloudfront.net/packs/nature/f40a699f-8064-4015-80d2-ffb68228ac2e.webp"),
-            String::from("https://d2npyy9ae7osp9.cloudfront.net/packs/cosplay/f193a28b-83e3-4a1c-b13e-3637acb85c84.webp"),
-            String::from("https://d2npyy9ae7osp9.cloudfront.net/packs/cosplay/a97bb59a-be4f-4b3f-92b5-e8c25a03e361.webp"),
-            String::from("https://d2npyy9ae7osp9.cloudfront.net/packs/cosplay/53d42133-d8be-47a8-863b-1a489b2a736e.webp"),
-            String::from("https://d2npyy9ae7osp9.cloudfront.net/packs/sexy-valentine/fcf51df7-27d6-48ad-a34e-a96a78ddeb02.webp"),
-            String::from("https://d2npyy9ae7osp9.cloudfront.net/packs/spiritual/3b7e781a-6b40-4ef8-8d58-b52bcabddc87.webp"),
-        ];
+        // https://replicapixel-web.s3.eu-central-1.amazonaws.com/packs/nature/1f53550f-7e56-48a4-a730-8e1319d95ab9.webp
+        // https://replicapixel-web.s3.eu-central-1.amazonaws.com/packs/sexy-nurse/352c6b59-3e21-43fe-b8a7-c2c6ebcf5a33.webp
 
-        let gallery = WebGallery::new(
-            web_images0,
-            web_images1,
-            web_images2,
-            web_images3,
-            web_images4,
-        );
+        let hero_panel = [
+            "packs/sexy halloween/a22ec84c-dcd7-4cbd-b872-1963aa140355.webp",
+            "packs/nature/f40a699f-8064-4015-80d2-ffb68228ac2e.webp",
+            "packs/cosplay/f193a28b-83e3-4a1c-b13e-3637acb85c84.webp",
+            "packs/cosplay/a97bb59a-be4f-4b3f-92b5-e8c25a03e361.webp",
+            "packs/cosplay/53d42133-d8be-47a8-863b-1a489b2a736e.webp",
+            "packs/sexy-valentine/fcf51df7-27d6-48ad-a34e-a96a78ddeb02.webp",
+            "packs/spiritual/3b7e781a-6b40-4ef8-8d58-b52bcabddc87.webp",
+        ]
+        .map(String::from)
+        .to_vec();
+
         let before_after = WebBeforeAfter::new(
-            String::from("https://d2npyy9ae7osp9.cloudfront.net/others/home-before.webp"),
-            String::from("https://d2npyy9ae7osp9.cloudfront.net/others/home-after.webp"),
+            String::from("others/home-before.webp"),
+            String::from("others/home-after.webp"),
         );
 
-        let studio = String::from("https://d2npyy9ae7osp9.cloudfront.net/others/studio.webp");
+        let studio = String::from("others/studio.webp");
 
-        let creators = vec![
-            String::from("https://d2npyy9ae7osp9.cloudfront.net/others/got.webp"),
-            String::from("https://d2npyy9ae7osp9.cloudfront.net/others/dynasty.webp"),
-            String::from("https://d2npyy9ae7osp9.cloudfront.net/others/cosplay-widow.webp"),
-            String::from("https://d2npyy9ae7osp9.cloudfront.net/others/elf-queen.webp"),
-            String::from("https://d2npyy9ae7osp9.cloudfront.net/others/dynasty2.webp"),
-            String::from("https://d2npyy9ae7osp9.cloudfront.net/others/cosplay-lara.webp"),
-        ];
+        let creators = [
+            "others/got.webp",
+            "others/dynasty.webp",
+            "others/cosplay-widow.webp",
+            "others/elf-queen.webp",
+            "others/dynasty2.webp",
+            "others/cosplay-lara.webp",
+        ]
+        .map(String::from)
+        .to_vec();
 
         let web_images = WebImages::new(
             hero_panel,
@@ -389,7 +409,7 @@ impl WebImages {
             plans,
             web_stats,
         );
-        web_images
+        (web_images, is_degraded)
     }
 }
 
@@ -484,48 +504,14 @@ impl HomeReview {
     }
 }
 
-/// Removes and returns a random item from the vector.
-/// Returns `None` if the vector is empty.
-// pub fn pop_random_item<T>(vec: &mut Vec<T>) -> Option<T> {
-//     if vec.is_empty() {
-//         return None;
-//     }
-//     let mut rng = rng();
-//     let idx = rng.random_range(0..vec.len());
-//     Some(vec.remove(idx))
-// }
-
-fn pop_random_item<T>(rng: &mut ThreadRng, vec: &mut Vec<T>) -> T {
-    let idx = rng.random_range(0..vec.len());
-    vec.remove(idx)
-}
-
-fn get_image_url(rng: &mut ThreadRng, packs: PackView) -> String {
-    let mut images = match packs.images {
-        Some(list) => list,
-        None => unreachable!("All Packs should have images"),
-    };
-    let image_url = pop_random_item(rng, &mut images);
-    image_url
-}
-
-fn get_web_img_urls(rng: &mut ThreadRng, packs: &mut Vec<PackView>) -> Vec<String> {
-    if packs.is_empty() {
-        return vec![
-            String::from("https://d2npyy9ae7osp9.cloudfront.net/gallery/nature2.webp"),
-            String::from("https://d2npyy9ae7osp9.cloudfront.net/packs/cosplay/f193a28b-83e3-4a1c-b13e-3637acb85c84.webp"),
-            String::from("https://d2npyy9ae7osp9.cloudfront.net/packs/sexy+halloween/e5557da7-416a-466c-a5a7-bf7232232ee3.webp"),
-            String::from("https://d2npyy9ae7osp9.cloudfront.net/gallery/cosplay1-small.webp"),
-            String::from("https://d2npyy9ae7osp9.cloudfront.net/gallery/machina2.webp"),
-            String::from("https://d2npyy9ae7osp9.cloudfront.net/gallery/cosplay2-small.webp"),
-        ];
-    }
-    let mut images = Vec::new();
-    for _ in 0..=5 {
-        let pack = pop_random_item(rng, packs);
-        let image_url = get_image_url(rng, pack);
-        images.push(image_url);
-    }
+/// One random image from each pack that has images, in random order. Packs
+/// without images are skipped instead of panicking.
+fn one_image_per_pack<R: Rng + ?Sized>(rng: &mut R, packs: &[PackView]) -> Vec<String> {
+    let mut images: Vec<String> = packs
+        .iter()
+        .filter_map(|pack| pack.images.as_deref()?.choose(rng).cloned())
+        .collect();
+    images.shuffle(rng);
     images
 }
 
@@ -923,5 +909,90 @@ impl<'a> WebsiteOptions<'a> {
     // Returns the built struct.
     pub fn build(self) -> Self {
         self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn urls(count: usize) -> Vec<String> {
+        (0..count).map(|i| format!("img{i}")).collect()
+    }
+
+    fn pack(images: Option<Vec<&str>>) -> PackView {
+        let images = images.map(|list| list.into_iter().map(String::from).collect());
+        PackView::new(
+            0,
+            uuid::Uuid::nil(),
+            String::new(),
+            String::new(),
+            String::new(),
+            String::new(),
+            0,
+            0,
+            String::new(),
+            0,
+            false,
+            images,
+            None,
+        )
+    }
+
+    #[test]
+    fn gallery_repeats_few_images_to_fill_every_row() {
+        let gallery = WebGallery::from_images(&urls(2));
+        let rows = [
+            &gallery.images_r0,
+            &gallery.images_r1,
+            &gallery.images_r2,
+            &gallery.images_r3,
+            &gallery.images_r4,
+        ];
+        for row in rows {
+            assert_eq!(row, &vec!["img0", "img1", "img0", "img1", "img0", "img1"]);
+        }
+    }
+
+    #[test]
+    fn gallery_keeps_the_first_thirty_images() {
+        let gallery = WebGallery::from_images(&urls(40));
+        assert_eq!(gallery.images_r0, urls(40)[0..6].to_vec());
+        assert_eq!(gallery.images_r4, urls(40)[24..30].to_vec());
+    }
+
+    #[test]
+    fn gallery_without_images_has_empty_rows() {
+        let gallery = WebGallery::from_images(&[]);
+        assert!(gallery.images_r0.is_empty() && gallery.images_r4.is_empty());
+    }
+
+    #[test]
+    fn one_image_per_pack_skips_packs_without_images() {
+        let packs = [
+            pack(Some(vec!["a1", "a2"])),
+            pack(None),
+            pack(Some(vec![])),
+            pack(Some(vec!["c1"])),
+        ];
+        let picked = one_image_per_pack(&mut rng(), &packs);
+        assert_eq!(picked.len(), 2, "{picked:?}");
+        assert_eq!(picked.iter().filter(|url| url.starts_with('a')).count(), 1);
+        assert!(picked.contains(&"c1".to_string()));
+    }
+
+    #[test]
+    fn pack_page_gallery_does_not_panic_on_odd_image_counts() {
+        assert!(pack(None).create_item_groups().images_r0.is_empty());
+        assert_eq!(
+            pack(Some(vec!["only"])).create_item_groups().images_r4,
+            vec!["only"; 6]
+        );
+        let many: Vec<String> = urls(31);
+        let big = pack(Some(many.iter().map(String::as_str).collect()));
+        assert_eq!(
+            big.create_item_groups().images_r4,
+            urls(31)[24..30].to_vec()
+        );
     }
 }

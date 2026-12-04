@@ -3,6 +3,7 @@ use loco_rs::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    domain::web_images::web_image_url,
     domain::website::{WebGallery, WebsiteOptions},
     models::{
         packs::{PackModelList, PackTranslated, PackTranslatedList},
@@ -106,33 +107,20 @@ impl From<PackTranslated> for PackView {
     }
 }
 impl PackView {
+    /// The pack's images as the 5x6 gallery grid, repeated to fill it. A pack
+    /// without images gives an empty gallery.
     pub fn create_item_groups(&self) -> WebGallery {
-        let list = self.images.clone().unwrap();
-        assert!(
-            (2..=30).contains(&list.len()),
-            "Original vector must have between 2 and 6 items"
-        );
+        WebGallery::from_images(self.images.as_deref().unwrap_or_default())
+    }
 
-        // Repeat original items to get exactly 30 items
-        let mut expanded = Vec::with_capacity(30);
-        while expanded.len() < 30 {
-            for item in &list {
-                if expanded.len() >= 30 {
-                    break;
-                }
-                expanded.push(item.clone());
-            }
+    /// The pack with its image keys turned into URLs from the current source,
+    /// for JSON responses. Templates use the `web_image` filter instead.
+    pub fn with_image_urls(mut self) -> Self {
+        self.main_image = web_image_url(&self.main_image);
+        for image in self.images.iter_mut().flatten() {
+            *image = web_image_url(image);
         }
-
-        // Split into 5 groups of 6
-        // Chunk into five groups of six
-        let group1 = expanded[0..6].to_vec();
-        let group2 = expanded[6..12].to_vec();
-        let group3 = expanded[12..18].to_vec();
-        let group4 = expanded[18..24].to_vec();
-        let group5 = expanded[24..30].to_vec();
-
-        WebGallery::new(group1, group2, group3, group4, group5)
+        self
     }
 }
 

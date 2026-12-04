@@ -146,13 +146,13 @@
         name="main_image"
         rows="3"
         class="textarea textarea-bordered w-full"
-        placeholder="https://example.com/path/to/main-image.jpg"
+        placeholder="packs/my-pack/main-image.webp"
       >
 {{ pack.main_image | default(value="") }}</textarea
       >
 
       <img id="{% if edit_link %}image_preview-{{pack.pid}}{% else %}image_preview{% endif %}"
-      src="{{ pack.main_image | default(value="") }}" class="w-2/3 rounded-2xl mx-auto" alt="">
+      src="{{ pack.main_image | default(value="") | web_image }}" class="w-2/3 rounded-2xl mx-auto" alt="">
     </div>
     <label class="label">
       <span class="label-text-alt">Default: "url" (can be overridden)</span>
@@ -166,12 +166,18 @@
           "{% if edit_link %}image_preview-{{pack.pid}}{% else %}image_preview{% endif %}"
         );
 
+        // A key (packs/<pack>/<file>.webp) previews from the repo copy.
+        const toUrl = (value) =>
+          /^(https?:)?\/\//.test(value) || value.startsWith("/")
+            ? value
+            : "/static/images/web/" + value.split("/").map(encodeURIComponent).join("/");
+
         if (textarea && previewImg) {
-          previewImg.src = textarea.value.trim();
+          previewImg.src = toUrl(textarea.value.trim());
 
           textarea.addEventListener("input", () => {
-            const newUrl = textarea.value.trim();
-            if (newUrl) previewImg.src = newUrl;
+            const value = textarea.value.trim();
+            if (value) previewImg.src = toUrl(value);
           });
         }
       }
@@ -187,12 +193,12 @@
       name="images"
       rows="3"
       class="textarea textarea-bordered w-full"
-      placeholder="https://example.com/img1.jpg, https://example.com/img2.png"
+      placeholder="packs/my-pack/1.webp, packs/my-pack/2.webp"
     >
 {{ pack.images | default (value="")}}</textarea
     >
     <label class="label">
-      <span class="label-text-alt">Enter multiple URLs separated by a comma.</span>
+      <span class="label-text-alt">Keys separated by a comma. The files go in assets/static/images/web.</span>
     </label>
   </div>
 

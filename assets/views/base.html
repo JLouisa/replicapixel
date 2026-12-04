@@ -26,6 +26,8 @@
     <link rel="icon" type="image/x-icon" href="/static/favicon.ico" />
     <link href="/static/css/output.css" rel="stylesheet" type="text/css" />
     <link rel="sitemap" type="application/xml" href="/sitemap.xml" />
+    <!-- Before any <img>: swaps CDN/S3 images that fail for the local copy. -->
+    <script src="/static/js/image-fallback.js"></script>
     <script src="/static/js/lib.js"></script>
     <script src="/static/js/htmx/htmx.min.js" defer></script>
     <script src="/static/js/htmx/extensions/htmx-ext-form-json.js" defer></script>
