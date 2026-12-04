@@ -219,7 +219,7 @@ impl ImageGenerationTrait for PackDomain {
                     loras: loras.clone(),
                     image_size: self.image_size,
                     image_cost: IMAGE_COST,
-                    num_inference_steps: self.num_images() as i32,
+                    num_inference_steps: self.steps(),
                     model: self.quality_model(),
                     ..Default::default()
                 }

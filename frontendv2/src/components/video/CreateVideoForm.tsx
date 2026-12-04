@@ -124,7 +124,6 @@ export function CreateVideoForm(props: { credits: number; onGenerated: (videos: 
                   {t("studio-video-widescreen")}
                 </option>
                 <option value="portrait">{t("studio-video-portrait")}</option>
-                <option value="square">{t("studio-video-square")}</option>
               </select>
             </div>
             <p class="text-sm text-base-content/70 md:text-center">{t("studio-video-length", { seconds: DURATION_SECONDS })}</p>

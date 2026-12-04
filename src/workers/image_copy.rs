@@ -3,6 +3,7 @@ use loco_rs::{prelude::*, storage::StorageError};
 use serde::{Deserialize, Serialize};
 
 use crate::models::{_entities::sea_orm_active_enums::Status, ImageActiveModel, ImageModel};
+use crate::service::fal_ai::fal_client::download_client;
 
 /// Copies a finished fal.ai image into S3 and marks it Completed.
 ///
@@ -36,7 +37,9 @@ impl BackgroundWorker<ImageCopyWorkerArgs> for ImageCopyWorker {
             return Ok(());
         };
 
-        let response = reqwest::get(&source_url)
+        let response = download_client()
+            .get(&source_url)
+            .send()
             .await
             .and_then(reqwest::Response::error_for_status)
             .map_err(|e| Error::Message(format!("Fetching fal image {} failed: {e}", image.pid)))?;

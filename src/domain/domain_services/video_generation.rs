@@ -7,7 +7,7 @@ use thiserror::Error;
 use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 
-use crate::service::fal_ai::fal_client::FalAiClientError;
+use crate::service::fal_ai::fal_client::{download_client, FalAiClientError};
 use crate::{
     domain::{
         dal::load_user_credits_by_user_id,
@@ -60,6 +60,10 @@ impl VideoGenerationService {
     ) -> Result<(UserCreditModel, VideoModel), MediaGenerationError> {
         let video_request = request.process(user);
         let cost = video_request.cost();
+        // fal's Veo3 only makes 16:9 and 9:16 videos.
+        if video_request.aspect_ratio == AspectRatio::Square {
+            return Err(MediaGenerationError::UnsupportedVideoFormat);
+        }
 
         // 1. Take the credits first, in one conditional update, so two requests
         //    at the same time cannot both spend the same credits.
@@ -121,8 +125,13 @@ impl VideoGenerationService {
             .video_url_fal
             .clone()
             .ok_or_else(|| FalAiClientError::RequestFailed("Video url not found".into()))?;
-        let client = reqwest::Client::new();
-        let video_bytes = client.get(&url).send().await?.bytes().await?;
+        let video_bytes = download_client()
+            .get(&url)
+            .send()
+            .await?
+            .error_for_status()?
+            .bytes()
+            .await?;
         let str = video_model.storage_key();
         let path = std::path::Path::new(&str);
         ctx.storage.upload(&path, &video_bytes).await?;

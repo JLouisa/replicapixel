@@ -18,6 +18,8 @@ pub enum MediaGenerationError {
     InsufficientCredits,
     #[error("The image service did not accept the request; no credits were charged")]
     NothingAccepted,
+    #[error("Videos can be widescreen (16:9) or portrait (9:16)")]
+    UnsupportedVideoFormat,
     #[error("Training model not found")]
     ModelNotFound,
     #[error("User not found")]

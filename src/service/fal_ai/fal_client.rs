@@ -24,7 +24,7 @@ use strum::EnumString;
 use strum_macros::Display;
 use thiserror::Error;
 use tokio_retry::strategy::ExponentialBackoff;
-use tokio_retry::Retry;
+use tokio_retry::RetryIf;
 
 #[derive(Debug, Error)]
 pub enum FalAiClientError {
@@ -42,8 +42,44 @@ pub enum FalAiClientError {
     ReqwestErr(#[from] ReqwestError),
     #[error("Fal AI error: {0}")]
     FalApiError(String),
+    #[error("fal rejected the request ({status}): {message}")]
+    Rejected { status: u16, message: String },
     #[error("Storage error: {0}")]
     StorageError(#[from] loco_rs::storage::StorageError),
+}
+
+impl FalAiClientError {
+    /// Whether sending the same request again is safe and may work: fal did
+    /// not take it (it answered 429 or 5xx, or could not be reached). Not after
+    /// a timeout or an unreadable answer: fal may have queued the job already,
+    /// and sending it again would pay for it twice.
+    pub fn is_retryable(&self) -> bool {
+        match self {
+            Self::Rejected { status, .. } => *status == 429 || *status >= 500,
+            Self::ReqwestErr(err) => err.is_connect(),
+            _ => false,
+        }
+    }
+}
+
+/// The readable part of a fal error body: the `msg` of each item in a
+/// validation error's `detail` list, otherwise the start of the body.
+fn fal_error_message(body: &str) -> String {
+    let messages: Vec<String> = serde_json::from_str::<serde_json::Value>(body)
+        .ok()
+        .and_then(|json| json.get("detail")?.as_array().cloned())
+        .map(|details| {
+            details
+                .iter()
+                .filter_map(|detail| detail.get("msg")?.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+    if messages.is_empty() {
+        body.chars().take(300).collect()
+    } else {
+        messages.join("; ")
+    }
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, Default)]
@@ -56,11 +92,42 @@ pub struct FalAiSettings {
     /// Where fal publishes the keys its webhooks are signed with.
     #[serde(default = "default_jwks_url")]
     fal_jwks_url: String,
+    /// The public address fal sends webhooks to.
+    #[serde(default = "default_webhook_base_url")]
+    webhook_base_url: String,
 }
 
 /// fal's key URL, unless `FAL_WEBHOOK_JWKS_URL` points elsewhere (for tests).
 fn default_jwks_url() -> String {
     std::env::var("FAL_WEBHOOK_JWKS_URL").unwrap_or_else(|_| FAL_JWKS_URL.to_string())
+}
+
+/// Where fal sends webhooks: the live site, unless `FAL_WEBHOOK_BASE_URL` says
+/// otherwise. fal cannot reach localhost, so a local server only gets its
+/// webhooks through a public tunnel (cloudflared, ngrok) set here.
+fn default_webhook_base_url() -> String {
+    std::env::var("FAL_WEBHOOK_BASE_URL").unwrap_or_else(|_| "https://replicapixel.com".into())
+}
+
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+/// fal's queue answers within seconds; a request is not waited on forever.
+const FAL_REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
+/// Downloading a finished image or video from fal's storage.
+const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(300);
+
+fn http_client(timeout: Duration) -> ReqwestClient {
+    ReqwestClient::builder()
+        .connect_timeout(CONNECT_TIMEOUT)
+        .timeout(timeout)
+        .build()
+        .expect("HTTP client")
+}
+
+/// HTTP client for downloading fal's outputs (images, videos): with timeouts,
+/// and shared, so connections are reused.
+pub fn download_client() -> &'static ReqwestClient {
+    static CLIENT: std::sync::OnceLock<ReqwestClient> = std::sync::OnceLock::new();
+    CLIENT.get_or_init(|| http_client(DOWNLOAD_TIMEOUT))
 }
 
 /// The owner/app part of a fal model id, which fal's queue URLs use:
@@ -245,9 +312,13 @@ pub struct FalAiClient {
 }
 
 impl FalAiClient {
-    pub fn new(settings: &FalAiSettings, website: &WebsiteBasicInfo) -> Self {
-        let _site = website.site.to_owned();
-        let site = String::from("https://replicapixel.com"); // Because of local dev
+    pub fn new(settings: &FalAiSettings, _website: &WebsiteBasicInfo) -> Self {
+        let site = if settings.webhook_base_url.is_empty() {
+            default_webhook_base_url()
+        } else {
+            settings.webhook_base_url.clone()
+        };
+        let site = site.trim_end_matches('/');
         let fal_site = settings.fal_queue_url.to_owned();
         let image_webhook = format!("{site}{}{}", Webhooks::BASE, Webhooks::API_FAL_AI_IMAGE);
         let training_webhook = format!("{site}{}{}", Webhooks::BASE, Webhooks::API_FAL_AI_TRAINING);
@@ -260,7 +331,7 @@ impl FalAiClient {
         } else {
             settings.fal_jwks_url.clone()
         };
-        let client = ReqwestClient::new();
+        let client = http_client(FAL_REQUEST_TIMEOUT);
         Self {
             webhook_verifier: FalWebhookVerifier::new(client.clone(), jwks_url),
             enforce_webhook_signatures: std::env::var("FAL_WEBHOOK_VERIFY")
@@ -405,14 +476,17 @@ impl FalAiClient {
             Duration::from_millis(jittered_millis)
         });
 
-        let fal_response = Retry::spawn(jittered_strategy, || async {
-            self.send_queue_webhook_all::<V, R>(&body)
-                .await
-                .map_err(|err| {
-                    tracing::warn!(error = ?err, "Fal AI request failed, retrying...");
-                    err
-                })
-        })
+        // Only failures where fal certainly did not take the job are retried:
+        // sending again after a timeout could start (and bill) a second job.
+        let fal_response = RetryIf::spawn(
+            jittered_strategy,
+            || async {
+                self.send_queue_webhook_all::<V, R>(body)
+                    .await
+                    .inspect_err(|err| tracing::warn!(error = %err, "fal request failed"))
+            },
+            FalAiClientError::is_retryable,
+        )
         .await?;
 
         Ok(fal_response)
@@ -442,51 +516,59 @@ impl FalAiClient {
             .client
             .post(body.model().webhook_url(self))
             .header("Authorization", format!("Key {}", &self.fal_key))
-            .header("Content-Type", "application/json")
             .json(body)
             .send()
-            .await?
-            .json::<R>()
             .await?;
-        Ok(response)
+        let status = response.status();
+        if !status.is_success() {
+            let message = fal_error_message(&response.text().await.unwrap_or_default());
+            return Err(FalAiClientError::Rejected {
+                status: status.as_u16(),
+                message,
+            });
+        }
+        Ok(response.json::<R>().await?)
     }
 
     /// Sends every image to fal at once; the ones fal does not accept are sent
     /// one more time. Returns the accepted images, each with its fal request id.
     pub async fn send_images(&self, images: &ImageNewList) -> ImageNewList {
-        let mut accepted = self.send_images_once(images.as_ref()).await;
-        // Matched by pid: the accepted copies now carry a request id, so
-        // comparing whole images would count every image as missing.
-        let missing: Vec<ImageNew> = images
-            .as_ref()
-            .iter()
-            .filter(|image| !accepted.iter().any(|done| done.pid == image.pid))
-            .cloned()
-            .collect();
-        if !missing.is_empty() {
-            accepted.extend(self.send_images_once(&missing).await);
+        let (mut accepted, retry) = self.send_images_once(images.as_ref()).await;
+        if !retry.is_empty() {
+            let (accepted_on_retry, _) = self.send_images_once(&retry).await;
+            accepted.extend(accepted_on_retry);
         }
         ImageNewList::new(accepted)
     }
 
-    async fn send_images_once(&self, images: &[ImageNew]) -> Vec<ImageNew> {
+    /// Sends each image once. Returns the accepted images, each with its fal
+    /// request id, and the ones worth sending again (see
+    /// [`FalAiClientError::is_retryable`]).
+    async fn send_images_once(&self, images: &[ImageNew]) -> (Vec<ImageNew>, Vec<ImageNew>) {
         let requests = images.iter().map(|image| async move {
             let body = FluxLoraImageGenerate::from(image.clone());
-            match self
+            let sent = self
                 .send_queue_webhook_all::<FluxLoraImageGenerate, QueueResponse>(&body)
-                .await
-            {
-                Ok(queued) => Some(ImageNew {
+                .await;
+            (image, sent)
+        });
+        let mut accepted = Vec::new();
+        let mut retry = Vec::new();
+        for (image, sent) in join_all(requests).await {
+            match sent {
+                Ok(queued) => accepted.push(ImageNew {
                     fal_ai_request_id: Some(queued.request_id),
                     ..image.clone()
                 }),
                 Err(err) => {
-                    tracing::error!(image = %image.pid, error = ?err, "fal did not accept the image");
-                    None
+                    tracing::error!(image = %image.pid, error = %err, "fal did not accept the image");
+                    if err.is_retryable() {
+                        retry.push(image.clone());
+                    }
                 }
             }
-        });
-        join_all(requests).await.into_iter().flatten().collect()
+        }
+        (accepted, retry)
     }
 
     /// Fetches the output of a finished request. `app` is the owner/app part
@@ -703,15 +785,25 @@ pub struct FluxStatusResponse {
 
 //? Working ================================
 
+/// fal's answer to a queue submission. Only `request_id` is required: a 2xx
+/// answer means fal took the job, so it must not fail on a field fal leaves
+/// out or changes (that would refund a job fal is running).
 #[derive(Debug, Serialize, Deserialize, Default)]
 pub struct QueueResponse {
-    pub status: String,
     pub request_id: String,
+    #[serde(default)]
+    pub status: String,
+    #[serde(default)]
     pub response_url: String,
+    #[serde(default)]
     pub status_url: String,
+    #[serde(default)]
     pub cancel_url: String,
-    pub logs: Option<String>,
+    #[serde(default)]
+    pub logs: Option<serde_json::Value>,
+    #[serde(default)]
     pub metrics: HashMap<String, serde_json::Value>,
+    #[serde(default)]
     pub queue_position: usize,
 }
 impl QueueResponse {
@@ -749,7 +841,8 @@ pub struct UltraFineTuned {
 pub struct FluxLoraImageGenerate {
     pub prompt: String,
     pub image_size: ImageSize,
-    #[serde(rename = "steps")]
+    /// fal's name for it; fal ignored the "steps" sent before, so every image
+    /// used its default of 28.
     pub num_inference_steps: u16,
     pub guidance_scale: f32,
     pub num_images: u8,
@@ -851,6 +944,7 @@ pub struct FalVideoSend {
     pub enhance_prompt: bool,
     pub seed: Option<i32>,
     pub generate_audio: bool,
+    #[serde(skip_serializing)]
     pub model: WebhookPayload,
 }
 impl From<VideoNew> for FalVideoSend {
@@ -883,98 +977,31 @@ pub struct VideoUrl {
     pub url: String,
 }
 
+/// Video lengths Veo3 accepts: 4, 6 or 8 seconds.
 #[derive(Serialize, Debug, Clone, Deserialize, EnumString)]
 pub enum DurationSeconds {
-    #[serde(rename = "01s")]
-    #[strum(to_string = "01")]
-    One,
-    #[serde(rename = "02s")]
-    #[strum(to_string = "02")]
-    Two,
-    #[serde(rename = "03s")]
-    #[strum(to_string = "03")]
-    Three,
     #[serde(rename = "04s")]
     #[strum(to_string = "04")]
     Four,
-    #[serde(rename = "05s")]
-    #[strum(to_string = "05")]
-    Five,
     #[serde(rename = "06s")]
     #[strum(to_string = "06")]
     Six,
-    #[serde(rename = "07s")]
-    #[strum(to_string = "07")]
-    Seven,
     #[serde(rename = "08s")]
     #[strum(to_string = "08")]
     Eight,
-    #[serde(rename = "09s")]
-    #[strum(to_string = "09")]
-    Nine,
-    #[serde(rename = "10s")]
-    #[strum(to_string = "10")]
-    Ten,
-    #[serde(rename = "11s")]
-    #[strum(to_string = "11")]
-    Eleven,
-    #[serde(rename = "12s")]
-    #[strum(to_string = "12")]
-    Twelve,
-    #[serde(rename = "13s")]
-    #[strum(to_string = "13")]
-    Thirteen,
-    #[serde(rename = "14s")]
-    #[strum(to_string = "14")]
-    Fourteen,
-    #[serde(rename = "15s")]
-    #[strum(to_string = "15")]
-    Fifteen,
 }
 impl DurationSeconds {
     pub fn to_fal_api(&self) -> String {
-        match self {
-            DurationSeconds::One => "1s".to_string(),
-            DurationSeconds::Two => "2s".to_string(),
-            DurationSeconds::Three => "3s".to_string(),
-            DurationSeconds::Four => "4s".to_string(),
-            DurationSeconds::Five => "5s".to_string(),
-            DurationSeconds::Six => "6s".to_string(),
-            DurationSeconds::Seven => "7s".to_string(),
-            DurationSeconds::Eight => "8s".to_string(),
-            DurationSeconds::Nine => "9s".to_string(),
-            DurationSeconds::Ten => "10s".to_string(),
-            DurationSeconds::Eleven => "11s".to_string(),
-            DurationSeconds::Twelve => "12s".to_string(),
-            DurationSeconds::Thirteen => "13s".to_string(),
-            DurationSeconds::Fourteen => "14s".to_string(),
-            DurationSeconds::Fifteen => "15s".to_string(),
-        }
+        format!("{}s", self.to_int())
     }
-}
-
-impl DurationSeconds {
     pub fn to_int(&self) -> i32 {
         match self {
-            DurationSeconds::One => 1,
-            DurationSeconds::Two => 2,
-            DurationSeconds::Three => 3,
             DurationSeconds::Four => 4,
-            DurationSeconds::Five => 5,
             DurationSeconds::Six => 6,
-            DurationSeconds::Seven => 7,
             DurationSeconds::Eight => 8,
-            DurationSeconds::Nine => 9,
-            DurationSeconds::Ten => 10,
-            DurationSeconds::Eleven => 11,
-            DurationSeconds::Twelve => 12,
-            DurationSeconds::Thirteen => 13,
-            DurationSeconds::Fourteen => 14,
-            DurationSeconds::Fifteen => 15,
         }
     }
 }
-
 impl Default for DurationSeconds {
     fn default() -> Self {
         Self::Eight
@@ -989,8 +1016,10 @@ mod tests {
     use std::collections::HashSet;
     use std::sync::{Arc, Mutex};
 
-    /// A fal stand-in that rejects each prompt in `rejections` that many times,
-    /// then accepts it. Returns its URL and every prompt it received.
+    /// A fal stand-in that rejects each prompt in `rejections` that many times
+    /// (500), then accepts it, and finds prompts starting with "invalid"
+    /// invalid (422). Accepting, it sends only the request id and status.
+    /// Returns its URL and every prompt it received.
     async fn fake_fal(
         rejections: HashMap<&'static str, usize>,
     ) -> (String, Arc<Mutex<Vec<String>>>) {
@@ -1003,6 +1032,13 @@ mod tests {
                 async move {
                     let prompt = body["prompt"].as_str().unwrap_or_default().to_string();
                     log.lock().unwrap().push(prompt.clone());
+                    if prompt.starts_with("invalid") {
+                        let detail = serde_json::json!({ "detail": [
+                            { "loc": ["body", "aspect_ratio"], "msg": "Input should be '16:9' or '9:16'", "type": "literal_error" }
+                        ]});
+                        return (axum::http::StatusCode::UNPROCESSABLE_ENTITY, axum::Json(detail))
+                            .into_response();
+                    }
                     if let Some(left) = rejections.lock().unwrap().get_mut(prompt.as_str()) {
                         if *left > 0 {
                             *left -= 1;
@@ -1010,9 +1046,7 @@ mod tests {
                         }
                     }
                     axum::Json(serde_json::json!({
-                        "status": "IN_QUEUE", "request_id": format!("req-{prompt}"),
-                        "response_url": "", "status_url": "", "cancel_url": "",
-                        "logs": null, "metrics": {}, "queue_position": 0
+                        "status": "IN_QUEUE", "request_id": format!("req-{prompt}")
                     }))
                     .into_response()
                 }
@@ -1031,8 +1065,125 @@ mod tests {
             training_model_url: String::new(),
             webhook_url: "?fal_webhook=".into(),
             fal_jwks_url: "http://unused".into(),
+            webhook_base_url: "https://tunnel.example/".into(),
         };
         FalAiClient::new(&settings, &WebsiteBasicInfo::default())
+    }
+
+    fn video(prompt: &str) -> FalVideoSend {
+        FalVideoSend {
+            prompt: prompt.into(),
+            negative_prompt: None,
+            aspect_ratio: "16:9".into(),
+            duration: DurationSeconds::default().to_fal_api(),
+            enhance_prompt: false,
+            seed: None,
+            generate_audio: false,
+            model: WebhookPayload::Video(FalAiVideoModel::Veo3),
+        }
+    }
+
+    #[tokio::test]
+    async fn does_not_resend_an_image_fal_found_invalid() {
+        let (url, received) = fake_fal(HashMap::new()).await;
+        let mut images = images(2);
+        images = ImageNewList::new(
+            images
+                .into_inner()
+                .into_iter()
+                .zip(["p0", "invalid1"])
+                .map(|(image, prompt)| ImageNew {
+                    sys_prompt: SysPrompt::new(prompt),
+                    ..image
+                })
+                .collect(),
+        );
+
+        let accepted = client(&url).send_images(&images).await;
+
+        assert_eq!(accepted.as_ref().len(), 1);
+        assert_eq!(
+            sorted(&received),
+            ["invalid1", "p0"],
+            "a 422 is not sent again"
+        );
+    }
+
+    #[tokio::test]
+    async fn video_requests_are_retried_only_when_fal_did_not_take_them() {
+        let (url, received) = fake_fal(HashMap::from([("busy", 2)])).await;
+        let client = client(&url);
+
+        let invalid = client
+            .send_queue_webhook_with_retries::<_, QueueResponse>(&video("invalid video"), 3)
+            .await;
+        let busy = client
+            .send_queue_webhook_with_retries::<_, QueueResponse>(&video("busy"), 3)
+            .await;
+
+        match invalid {
+            Err(FalAiClientError::Rejected { status, message }) => {
+                assert_eq!(status, 422);
+                assert_eq!(message, "Input should be '16:9' or '9:16'");
+            }
+            other => panic!("expected a rejection, got {other:?}"),
+        }
+        assert_eq!(busy.unwrap().request_id, "req-busy");
+        let count = |prompt: &str| {
+            received
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|p| *p == prompt)
+                .count()
+        };
+        assert_eq!(count("invalid video"), 1, "a 422 is not retried");
+        assert_eq!(count("busy"), 3, "two 500s, then accepted");
+    }
+
+    #[test]
+    fn only_failures_fal_did_not_take_are_retryable() {
+        let rejected = |status| FalAiClientError::Rejected {
+            status,
+            message: String::new(),
+        };
+        assert!(rejected(429).is_retryable());
+        assert!(rejected(503).is_retryable());
+        assert!(!rejected(422).is_retryable());
+        assert!(!FalAiClientError::FalApiError("unreadable answer".into()).is_retryable());
+        assert_eq!(
+            fal_error_message("upstream timed out"),
+            "upstream timed out"
+        );
+    }
+
+    #[test]
+    fn request_bodies_use_fal_field_names() {
+        let image = serde_json::to_value(FluxLoraImageGenerate {
+            num_inference_steps: 50,
+            ..Default::default()
+        })
+        .unwrap();
+        assert_eq!(image["num_inference_steps"], 50);
+        assert!(image.get("steps").is_none());
+        assert!(image.get("model").is_none());
+
+        let video = serde_json::to_value(video("p")).unwrap();
+        assert!(
+            video.get("model").is_none(),
+            "internal field not sent to fal"
+        );
+        assert_eq!(video["duration"], "8s");
+    }
+
+    #[test]
+    fn webhooks_go_to_the_configured_base_url() {
+        let client = client("https://queue.fal.run");
+        assert_eq!(
+            client.veo3_webhook,
+            "https://queue.fal.run/fal-ai/veo3/fast?fal_webhook=\
+             https%3A%2F%2Ftunnel.example%2Fapi%2Fwebhooks%2Ffal-ai%2Fvideo%3Fapp%3Dfal-ai%2Fveo3"
+        );
     }
 
     #[test]

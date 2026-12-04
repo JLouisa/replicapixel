@@ -181,7 +181,8 @@ impl From<MediaGenerationError> for loco_rs::Error {
     fn from(err: MediaGenerationError) -> Self {
         match err {
             MediaGenerationError::Unauthorized => loco_rs::Error::Unauthorized(err.to_string()),
-            MediaGenerationError::InsufficientCredits => {
+            MediaGenerationError::InsufficientCredits
+            | MediaGenerationError::UnsupportedVideoFormat => {
                 loco_rs::Error::BadRequest(err.to_string())
             }
             MediaGenerationError::ModelNotFound | MediaGenerationError::UserNotFound => {
@@ -189,7 +190,10 @@ impl From<MediaGenerationError> for loco_rs::Error {
             }
             MediaGenerationError::UserCreditsNotFound => loco_rs::Error::NotFound,
             MediaGenerationError::FalAiClientErr(e) => loco_rs::Error::CustomError(
-                StatusCode::INTERNAL_SERVER_ERROR,
+                match e {
+                    FalAiClientError::Rejected { .. } => StatusCode::BAD_GATEWAY,
+                    _ => StatusCode::INTERNAL_SERVER_ERROR,
+                },
                 ErrorDetail::new("Error", &e.to_string()),
             ),
             MediaGenerationError::NothingAccepted => loco_rs::Error::CustomError(
@@ -242,6 +246,10 @@ impl From<FalAiClientError> for loco_rs::Error {
             FalAiClientError::FalApiError(err) => loco_rs::Error::CustomError(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 ErrorDetail::new("Error", &err.to_string()),
+            ),
+            rejected @ FalAiClientError::Rejected { .. } => loco_rs::Error::CustomError(
+                StatusCode::BAD_GATEWAY,
+                ErrorDetail::new("Error", &rejected.to_string()),
             ),
             FalAiClientError::StorageError(err) => loco_rs::Error::CustomError(
                 StatusCode::INTERNAL_SERVER_ERROR,
