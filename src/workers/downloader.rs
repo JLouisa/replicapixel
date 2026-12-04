@@ -1,14 +1,14 @@
 use derive_more::Constructor;
-use loco_rs::{prelude::*, storage::StorageError};
+use loco_rs::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::{
-    domain::domain_services::{
-        image_generation::MediaGenerationError, video_generation::VideoGenerationService,
-    },
-    models::VideoModel,
-};
+use crate::domain::domain_services::settlement::{self, CopyOutcome};
+use crate::models::{_entities::sea_orm_active_enums::Status, VideoModel};
 
+/// Copies a finished fal.ai video, and a thumbnail made from it, into S3 and
+/// marks it Completed. A copy that fails is tried again by the queue (in
+/// `BackgroundQueue` mode) and by the `settle_stuck` task, which refunds it if
+/// it never works.
 pub struct DownloadWorker {
     pub ctx: AppContext,
 }
@@ -25,43 +25,13 @@ impl BackgroundWorker<DownloadWorkerArgs> for DownloadWorker {
     }
 
     async fn perform(&self, args: DownloadWorkerArgs) -> Result<()> {
-        use tokio::try_join;
-        // Fetch video model
-        let video_model = VideoModel::find_by_pid(&self.ctx.db, args.video_model_pid).await?;
-
-        // Generate video/image in memory
-        let video_and_image =
-            VideoGenerationService::process_video_in_memory(&self.ctx, &video_model)
-                .await
-                .map_err(MediaGenerationError::from)?;
-
-        // Upload the video to S3 (store ID is 'aws')
-        let aws = self
-            .ctx
-            .storage
-            .as_store("aws")
-            .ok_or_else(|| StorageError::StoreNotFound("aws store not found".to_string()))?;
-
-        // Upload the video to S3
-        let image = video_and_image.image_bytes.into();
-        try_join!(
-            aws.upload(
-                std::path::Path::new(&video_model.video_s3_key),
-                &video_and_image.video_bytes,
-            ),
-            aws.upload(std::path::Path::new(&video_model.thumbnail_s3_key), &image,),
-        )?;
-
-        // Mark the video model as completed
-        let str = video_model
-            .upload_s3_completed(&self.ctx.db)
-            .await?
-            .storage_key();
-
-        // Delete the video from local storage
-        let path = std::path::Path::new(&str);
-        self.ctx.storage.delete(&path).await?;
-
-        Ok(())
+        let video = VideoModel::find_by_pid(&self.ctx.db, args.video_model_pid).await?;
+        if video.status != Status::Processing {
+            return Ok(());
+        }
+        match settlement::copy_video(&self.ctx, &video, false).await? {
+            CopyOutcome::TryAgain(err) => Err(err),
+            CopyOutcome::Completed | CopyOutcome::Refunded | CopyOutcome::AlreadySettled => Ok(()),
+        }
     }
 }

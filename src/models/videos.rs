@@ -544,12 +544,6 @@ impl Model {
         let video = new.update(db).await?;
         Ok(video)
     }
-    pub async fn upload_s3_completed(self, db: &impl ConnectionTrait) -> ModelResult<Model> {
-        let mut new = ActiveModel::from(self);
-        new.status = ActiveValue::set(Status::Completed);
-        let video = new.update(db).await?;
-        Ok(video)
-    }
     pub async fn find_x_videos_by_user_id(
         db: &DatabaseConnection,
         id: i32,
@@ -647,10 +641,6 @@ impl ActiveModel {
 
         Ok(item.into())
     }
-    pub async fn upload_s3_completed(mut self, db: &DatabaseConnection) -> ModelResult<Model> {
-        self.status = ActiveValue::Set(Status::Completed);
-        Ok(self.update(db).await?)
-    }
 }
 impl Entity {
     /// Records the outcome of fal's webhook: the video URL (status Processing,
@@ -678,6 +668,43 @@ impl Entity {
             .filter(videos::Column::Status.ne(Status::Completed))
             .filter(videos::Column::Status.ne(Status::Failed))
             .filter(videos::Column::VideoUrlFal.is_null())
+            .exec(db)
+            .await
+        {
+            Ok(video) => Ok(Some(video)),
+            Err(DbErr::RecordNotUpdated) => Ok(None),
+            Err(err) => Err(err.into()),
+        }
+    }
+
+    /// Marks a video Completed once it and its thumbnail are copied to S3.
+    /// Only a video still Processing changes: `None` back means it was
+    /// completed or given up on (and refunded) already.
+    pub async fn complete_copy(db: &impl ConnectionTrait, id: i32) -> ModelResult<Option<Model>> {
+        Self::change_status(db, id, Status::Processing, Status::Completed).await
+    }
+
+    /// Marks a video Failed when its copy to S3 is given up on. Only a video
+    /// still Processing changes: `None` back means it was completed or given
+    /// up on already, so it must not be refunded again.
+    pub async fn fail_copy(db: &impl ConnectionTrait, id: i32) -> ModelResult<Option<Model>> {
+        Self::change_status(db, id, Status::Processing, Status::Failed).await
+    }
+
+    async fn change_status(
+        db: &impl ConnectionTrait,
+        id: i32,
+        from: Status,
+        to: Status,
+    ) -> ModelResult<Option<Model>> {
+        let change = ActiveModel {
+            id: ActiveValue::Unchanged(id),
+            status: ActiveValue::Set(to),
+            updated_at: ActiveValue::Set(chrono::Utc::now().into()),
+            ..Default::default()
+        };
+        match Entity::update(change)
+            .filter(videos::Column::Status.eq(from))
             .exec(db)
             .await
         {

@@ -5,7 +5,8 @@
 //! `<queue>/<model id>` together with the webhook fal calls when it is done
 //! (see `controllers::webhooks`). That webhook URL names the model's queue app,
 //! so a result fal sends without a payload can still be fetched
-//! ([`FalAiClient::request_result`]).
+//! ([`FalAiClient::request_result`]). A request whose webhook never came is
+//! looked up with [`FalAiClient::request_status`] (see `tasks::settle_stuck`).
 
 use super::webhook_auth::{FalWebhookVerifier, WebhookAuthError};
 use crate::{
@@ -51,6 +52,16 @@ impl FalAiClientError {
             Self::Rejected { status, .. } => *status == 429 || *status >= 500,
             Self::ReqwestErr(err) => err.is_connect(),
             _ => false,
+        }
+    }
+
+    /// Whether fal could not answer a question about a request right now
+    /// (429, 5xx, a network error or timeout), so asking again later may
+    /// work. Any other rejection is fal's answer.
+    pub fn is_temporary(&self) -> bool {
+        match self {
+            Self::Rejected { status, .. } => *status == 429 || *status >= 500,
+            Self::ReqwestErr(_) | Self::RequestFailed(_) | Self::StorageError(_) => true,
         }
     }
 }
@@ -129,19 +140,48 @@ impl FalModel {
         Self::ALL.into_iter().find(|model| model.queue_app() == app)
     }
 
-    /// The webhook fal reports this model's results to.
-    fn webhook_path(self) -> &'static str {
+    /// What the model makes.
+    pub fn output(self) -> FalOutput {
         match self {
             Self::FluxLora
             | Self::FluxLoraInpainting
             | Self::JuggernautFluxLora
-            | Self::PhotoFlux => Webhooks::API_FAL_AI_IMAGE,
-            Self::FluxLoraFastTraining | Self::FluxLoraPortraitTrainer => {
-                Webhooks::API_FAL_AI_TRAINING
-            }
-            Self::Veo3Fast => Webhooks::API_FAL_AI_VIDEO,
+            | Self::PhotoFlux => FalOutput::Image,
+            Self::FluxLoraFastTraining | Self::FluxLoraPortraitTrainer => FalOutput::Training,
+            Self::Veo3Fast => FalOutput::Video,
         }
     }
+
+    /// One model for each queue app that makes `output`: where to look for a
+    /// request when the model it went to is not known (an image does not
+    /// record its quality).
+    pub fn queue_apps_making(output: FalOutput) -> Vec<Self> {
+        let mut models: Vec<Self> = Vec::new();
+        for model in Self::ALL {
+            let new_app = !models.iter().any(|m| m.queue_app() == model.queue_app());
+            if model.output() == output && new_app {
+                models.push(model);
+            }
+        }
+        models
+    }
+
+    /// The webhook fal reports this model's results to.
+    fn webhook_path(self) -> &'static str {
+        match self.output() {
+            FalOutput::Image => Webhooks::API_FAL_AI_IMAGE,
+            FalOutput::Training => Webhooks::API_FAL_AI_TRAINING,
+            FalOutput::Video => Webhooks::API_FAL_AI_VIDEO,
+        }
+    }
+}
+
+/// What a fal model makes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FalOutput {
+    Image,
+    Training,
+    Video,
 }
 
 /// The image quality a user picks; each is made by a different model.
@@ -372,6 +412,27 @@ pub struct QueueResponse {
     pub metrics: HashMap<String, serde_json::Value>,
     #[serde(default)]
     pub queue_position: usize,
+}
+
+/// Where a request is in fal's queue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum QueueStatus {
+    InQueue,
+    InProgress,
+    Completed,
+    /// A status fal added after this code was written: treated as running.
+    #[serde(other)]
+    Other,
+}
+
+/// fal's answer to a status check. A request that failed is `Completed`,
+/// with an `error`.
+#[derive(Debug, Clone, Deserialize)]
+pub struct RequestStatus {
+    pub status: QueueStatus,
+    #[serde(default)]
+    pub error: Option<String>,
 }
 
 // ------------------------------------------------------------------ webhooks
@@ -629,18 +690,49 @@ impl FalAiClient {
         model: FalModel,
         request_id: &str,
     ) -> Result<T, FalAiClientError> {
-        let url = format!(
-            "{}/{}/requests/{request_id}",
-            self.queue_url,
-            model.queue_app()
-        );
         let response = self
             .http
-            .get(url)
+            .get(self.request_url(model, request_id, ""))
             .header("Authorization", format!("Key {}", self.key))
             .send()
             .await?;
         read_json(response).await
+    }
+
+    /// Where a request is in fal's queue, and whether it failed.
+    pub async fn request_status(
+        &self,
+        model: FalModel,
+        request_id: &str,
+    ) -> Result<RequestStatus, FalAiClientError> {
+        let response = self
+            .http
+            .get(self.request_url(model, request_id, "/status"))
+            .header("Authorization", format!("Key {}", self.key))
+            .send()
+            .await?;
+        read_json(response).await
+    }
+
+    /// Asks fal to cancel a request. One still queued never runs; one already
+    /// running may still finish.
+    pub async fn cancel(&self, model: FalModel, request_id: &str) -> Result<(), FalAiClientError> {
+        let response = self
+            .http
+            .put(self.request_url(model, request_id, "/cancel"))
+            .header("Authorization", format!("Key {}", self.key))
+            .send()
+            .await?;
+        read_json::<serde_json::Value>(response).await.map(drop)
+    }
+
+    /// fal's URL for one request: `<queue>/<queue app>/requests/<id><rest>`.
+    fn request_url(&self, model: FalModel, request_id: &str, rest: &str) -> String {
+        format!(
+            "{}/{}/requests/{request_id}{rest}",
+            self.queue_url,
+            model.queue_app()
+        )
     }
 
     /// Accepts a webhook only if fal signed exactly these headers and body.
@@ -656,6 +748,21 @@ impl FalAiClient {
     /// unless the settings say `webhook_verify: log`.
     pub fn enforces_webhook_signatures(&self) -> bool {
         self.enforce_webhook_signatures
+    }
+}
+
+#[cfg(test)]
+impl FalAiClient {
+    /// A client for tests, talking to a fake fal at `queue_url`.
+    pub(crate) fn for_tests(queue_url: &str) -> Self {
+        Self::new(&FalAiSettings {
+            fal_key: "test".into(),
+            fal_queue_url: queue_url.into(),
+            webhook_url: "?fal_webhook=".into(),
+            fal_jwks_url: "http://unused".into(),
+            webhook_base_url: "https://tunnel.example/".into(),
+            webhook_verify: WebhookVerify::Enforce,
+        })
     }
 }
 
@@ -725,14 +832,7 @@ mod tests {
     }
 
     fn client(queue_url: &str) -> FalAiClient {
-        FalAiClient::new(&FalAiSettings {
-            fal_key: "test".into(),
-            fal_queue_url: queue_url.into(),
-            webhook_url: "?fal_webhook=".into(),
-            fal_jwks_url: "http://unused".into(),
-            webhook_base_url: "https://tunnel.example/".into(),
-            webhook_verify: WebhookVerify::Enforce,
-        })
+        FalAiClient::for_tests(queue_url)
     }
 
     fn images(prompts: &[&str]) -> ImageNewList {
@@ -931,5 +1031,50 @@ mod tests {
         .unwrap();
         assert_eq!(webhook.status, FalWebhookStatus::Error);
         assert!(webhook.payload.is_none());
+    }
+
+    #[test]
+    fn reads_fal_status_answers() {
+        let status =
+            |json: serde_json::Value| serde_json::from_value::<RequestStatus>(json).unwrap();
+        let queued = status(serde_json::json!({ "status": "IN_QUEUE", "queue_position": 3 }));
+        assert_eq!(queued.status, QueueStatus::InQueue);
+        let failed = status(serde_json::json!({
+            "status": "COMPLETED", "error": "boom", "error_type": "runner_server_error"
+        }));
+        assert_eq!(failed.status, QueueStatus::Completed);
+        assert_eq!(failed.error.as_deref(), Some("boom"));
+        let new_status = status(serde_json::json!({ "status": "PAUSED" }));
+        assert_eq!(new_status.status, QueueStatus::Other);
+    }
+
+    #[test]
+    fn each_queue_app_is_looked_in_once() {
+        let apps = |output| {
+            FalModel::queue_apps_making(output)
+                .into_iter()
+                .map(FalModel::queue_app)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            apps(FalOutput::Image),
+            [
+                "fal-ai/flux-lora",
+                "rundiffusion-fal/juggernaut-flux-lora",
+                "rundiffusion-fal/rundiffusion-photo-flux"
+            ]
+        );
+        assert_eq!(apps(FalOutput::Video), ["fal-ai/veo3"]);
+        assert_eq!(
+            apps(FalOutput::Training),
+            [
+                "fal-ai/flux-lora-fast-training",
+                "fal-ai/flux-lora-portrait-trainer"
+            ]
+        );
+        // Every image quality's model is among the image apps.
+        for quality in ImageQuality::ALL {
+            assert!(apps(FalOutput::Image).contains(&quality.model().queue_app()));
+        }
     }
 }

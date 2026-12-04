@@ -1,6 +1,7 @@
 #![allow(clippy::missing_errors_doc)]
 #![allow(clippy::unnecessary_struct_initialization)]
 #![allow(clippy::unused_async)]
+use crate::domain::domain_services::settlement;
 use crate::domain::response::{handle_general_response, handle_general_response_text};
 use crate::domain::website::{Website, WebsiteOptions};
 use crate::models::_entities::sea_orm_active_enums::Status;
@@ -189,15 +190,7 @@ pub async fn upload_training_completed(
 /// back, after fal did not take it. Logs instead of failing: the caller is
 /// already returning the original error.
 async fn give_training_back(ctx: &AppContext, training_model_id: i32, user_id: i32) {
-    let result = async {
-        let txn = ctx.db.begin().await?;
-        TrainingModelEntity::release_training_claim(&txn, training_model_id).await?;
-        UserCreditEntity::add_credits(&txn, user_id, 0, 1).await?;
-        txn.commit().await?;
-        Ok::<_, Error>(())
-    }
-    .await;
-    if let Err(err) = result {
+    if let Err(err) = settlement::give_training_back(&ctx.db, training_model_id, user_id).await {
         tracing::error!(
             training_model_id,
             user_id,

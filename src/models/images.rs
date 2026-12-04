@@ -265,10 +265,6 @@ impl ActiveModel {
 
         Ok(item.into())
     }
-    pub async fn upload_s3_completed(mut self, db: &DatabaseConnection) -> ModelResult<Model> {
-        self.status = ActiveValue::Set(Status::Completed);
-        Ok(self.update(db).await?)
-    }
 }
 
 // implement your read-oriented logic here
@@ -454,6 +450,43 @@ impl Entity {
             .filter(images::Column::Status.ne(Status::Completed))
             .filter(images::Column::Status.ne(Status::Failed))
             .filter(images::Column::ImageUrlFal.is_null())
+            .exec(db)
+            .await
+        {
+            Ok(image) => Ok(Some(image)),
+            Err(DbErr::RecordNotUpdated) => Ok(None),
+            Err(err) => Err(err.into()),
+        }
+    }
+
+    /// Marks an image Completed once it is copied to S3. Only an image still
+    /// Processing changes: `None` back means it was completed or given up on
+    /// (and refunded) already.
+    pub async fn complete_copy(db: &impl ConnectionTrait, id: i32) -> ModelResult<Option<Model>> {
+        Self::change_status(db, id, Status::Processing, Status::Completed).await
+    }
+
+    /// Marks an image Failed when its copy to S3 is given up on. Only an image
+    /// still Processing changes: `None` back means it was completed or given
+    /// up on already, so it must not be refunded again.
+    pub async fn fail_copy(db: &impl ConnectionTrait, id: i32) -> ModelResult<Option<Model>> {
+        Self::change_status(db, id, Status::Processing, Status::Failed).await
+    }
+
+    async fn change_status(
+        db: &impl ConnectionTrait,
+        id: i32,
+        from: Status,
+        to: Status,
+    ) -> ModelResult<Option<Model>> {
+        let change = ActiveModel {
+            id: ActiveValue::Unchanged(id),
+            status: ActiveValue::Set(to),
+            updated_at: ActiveValue::Set(chrono::Utc::now().into()),
+            ..Default::default()
+        };
+        match Entity::update(change)
+            .filter(images::Column::Status.eq(from))
             .exec(db)
             .await
         {

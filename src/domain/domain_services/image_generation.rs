@@ -1,6 +1,5 @@
 use crate::{
     controllers::images::ImageGenerationTrait,
-    domain::domain_services::video_generation::VideoProcessingError,
     models::{
         images::ImageNewList, TrainingModelModel, UserCreditEntity, UserCreditModel, UserModel,
     },
@@ -36,8 +35,6 @@ pub enum MediaGenerationError {
     CreditUpdateError(String),
     #[error("Fal AI client error: {0}")]
     FalAiClientErr(#[from] FalAiClientError),
-    #[error("Video Processing error: {0}")]
-    VideoProcessingError(#[from] VideoProcessingError),
 }
 
 pub struct ImageGenerationService;

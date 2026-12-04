@@ -357,8 +357,9 @@ impl Entity {
     }
 
     /// Undoes `claim_for_training` when the model never reached fal, so the
-    /// user can try again.
-    pub async fn release_training_claim(db: &impl ConnectionTrait, id: i32) -> ModelResult<()> {
+    /// user can try again. Only a claimed model without a fal request changes:
+    /// false back means there was nothing to undo, so nothing to give back.
+    pub async fn release_training_claim(db: &impl ConnectionTrait, id: i32) -> ModelResult<bool> {
         let release = ActiveModel {
             id: ActiveValue::Unchanged(id),
             training_status: ActiveValue::Set(Status::Pending),
@@ -366,11 +367,13 @@ impl Entity {
             ..Default::default()
         };
         match Entity::update(release)
+            .filter(training_models::Column::TrainingStatus.eq(Status::Training))
             .filter(training_models::Column::FalAiRequestId.is_null())
             .exec(db)
             .await
         {
-            Ok(_) | Err(DbErr::RecordNotUpdated) => Ok(()),
+            Ok(_) => Ok(true),
+            Err(DbErr::RecordNotUpdated) => Ok(false),
             Err(err) => Err(err.into()),
         }
     }
@@ -419,14 +422,15 @@ mod tests {
         let claims = join_all((0..10).map(|_| Entity::claim_for_training(&db, model.id))).await;
         let won = claims.iter().filter(|c| matches!(c, Ok(Some(_)))).count();
         let errors = claims.iter().filter(|c| c.is_err()).count();
-        Entity::release_training_claim(&db, model.id).await.unwrap();
+        let released = Entity::release_training_claim(&db, model.id).await.unwrap();
         let after_release = status(&db, model.id).await;
+        let released_again = Entity::release_training_claim(&db, model.id).await.unwrap();
         let reclaimed = Entity::claim_for_training(&db, model.id).await.unwrap();
 
         // Once fal has the training, the model can be neither claimed nor released.
         set_state(&db, model.id, Status::Training, Some("fal-request")).await;
         let claim_after_sent = Entity::claim_for_training(&db, model.id).await.unwrap();
-        Entity::release_training_claim(&db, model.id).await.unwrap();
+        let released_after_sent = Entity::release_training_claim(&db, model.id).await.unwrap();
         let after_sent = status(&db, model.id).await;
 
         model
@@ -442,9 +446,15 @@ mod tests {
             (1, 0),
             "exactly one claim wins, the rest are refused"
         );
+        assert!(released, "a claimed model is released");
         assert_eq!(after_release, Status::Pending);
+        assert!(
+            !released_again,
+            "a model that is not claimed has nothing to release, so nothing to give back"
+        );
         assert!(reclaimed.is_some(), "a released model can be claimed again");
         assert!(claim_after_sent.is_none());
+        assert!(!released_after_sent);
         assert_eq!(after_sent, Status::Training);
     }
 

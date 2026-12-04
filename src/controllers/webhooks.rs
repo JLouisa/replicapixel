@@ -1,16 +1,12 @@
 #![allow(clippy::missing_errors_doc)]
 #![allow(clippy::unnecessary_struct_initialization)]
 #![allow(clippy::unused_async)]
+use crate::domain::domain_services::settlement;
 use crate::domain::mailer_options::MailerOptions;
 use crate::domain::website::Website;
 use crate::mailers::transaction::CheckoutMailer;
 use crate::models::_entities::sea_orm_active_enums::Status;
-use crate::models::images::Entity as ImageEntity;
-use crate::models::user_credits::CostCreditsTrait;
-use crate::models::{
-    ImageModel, TrainingModelEntity, TrainingModelModel, UserCreditEntity, VideoEntity, VideoModel,
-};
-use crate::service::aws::s3::{AwsS3, S3Key};
+use crate::models::{ImageModel, TrainingModelModel, VideoModel};
 use crate::service::fal_ai::fal_client::{
     FalAiClient, FalModel, FalWebhook, FalWebhookStatus, ImageOutput, TrainingOutput, VideoOutput,
 };
@@ -112,8 +108,9 @@ pub async fn stripe(
 }
 
 // fal webhooks. fal retries a webhook until it gets a 2xx, and may deliver the
-// same one twice at once, so each handler changes state in one conditional
-// update and refunds in the same transaction, only if its update applied.
+// same one twice at once, so each handler settles through `settlement`: one
+// conditional update, with the refund in the same transaction, only if that
+// update applied.
 
 #[debug_handler]
 pub async fn fal_ai_image(
@@ -134,18 +131,12 @@ pub async fn fal_ai_image(
         return Ok(already_processed());
     }
     let image_url = webhook_output(&fal, &webhook, &query, ImageOutput::image_url).await?;
-
-    let txn = ctx.db.begin().await?;
-    let Some(settled) = ImageEntity::settle_from_webhook(&txn, image.id, image_url).await? else {
-        txn.rollback().await?;
+    let Some(settled) = settlement::settle_image(&ctx.db, &image, image_url).await? else {
         return Ok(already_processed());
     };
-    if settled.status == Status::Failed {
-        UserCreditEntity::add_credits(&txn, image.user_id, image.cost(), 0).await?;
-    }
-    txn.commit().await?;
 
-    // Copy the image from fal to S3 in the background.
+    // Copy the image from fal to S3 in the background (if that never happens,
+    // the settle_stuck task copies it).
     if settled.status == Status::Processing {
         if let Err(e) =
             ImageCopyWorker::perform_later(&ctx, ImageCopyWorkerArgs::new(settled.pid)).await
@@ -180,18 +171,12 @@ pub async fn fal_ai_video(
         Some(output.video_url())
     })
     .await?;
-
-    let txn = ctx.db.begin().await?;
-    let Some(settled) = VideoEntity::settle_from_webhook(&txn, video.id, video_url).await? else {
-        txn.rollback().await?;
+    let Some(settled) = settlement::settle_video(&ctx.db, &video, video_url).await? else {
         return Ok(already_processed());
     };
-    if settled.status == Status::Failed {
-        UserCreditEntity::add_credits(&txn, video.user_id, video.cost(), 0).await?;
-    }
-    txn.commit().await?;
 
-    // Download the video and make its thumbnail in the background.
+    // Download the video and make its thumbnail in the background (if that
+    // never happens, the settle_stuck task does it).
     if settled.status == Status::Processing {
         if let Err(e) =
             DownloadWorker::perform_later(&ctx, DownloadWorkerArgs::new(settled.pid)).await
@@ -206,7 +191,6 @@ pub async fn fal_ai_video(
 pub async fn fal_ai_training(
     State(ctx): State<AppContext>,
     Extension(fal): Extension<FalAiClient>,
-    Extension(s3_client): Extension<AwsS3>,
     Query(query): Query<FalWebhookQuery>,
     headers: HeaderMap,
     body: Bytes,
@@ -228,29 +212,11 @@ pub async fn fal_ai_training(
         Some(output.lora_url())
     })
     .await?;
-
-    let txn = ctx.db.begin().await?;
-    let Some(settled) = TrainingModelEntity::settle_from_webhook(&txn, train.id, lora).await?
-    else {
-        txn.rollback().await?;
+    if settlement::settle_training(&ctx, &train, lora)
+        .await?
+        .is_none()
+    {
         return Ok(already_processed());
-    };
-    if settled.training_status == Status::Failed {
-        UserCreditEntity::add_credits(&txn, train.user_id, 0, 1).await?;
-    }
-    txn.commit().await?;
-
-    // The uploaded photos are only needed for training.
-    if settled.training_status == Status::Failed {
-        if let Err(e) = s3_client
-            .remove_object_s3_key(&S3Key::new(&settled.s3_key))
-            .await
-        {
-            tracing::warn!(
-                "Failed to delete the training photos of {}: {e}",
-                settled.pid
-            );
-        }
     }
     //Todo Send Email to client that their model is finished training
 

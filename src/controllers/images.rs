@@ -21,7 +21,7 @@ use crate::models::join::user_credits_models::load_user_and_one_training_model;
 use crate::models::join::user_image::load_user_and_image;
 use crate::models::packs::PackDomain;
 use crate::models::users::UserPid;
-use crate::models::{ImageActiveModel, ImageModel, TrainingModelModel, UserCreditModel, UserModel};
+use crate::models::{ImageEntity, ImageModel, TrainingModelModel, UserCreditModel, UserModel};
 use crate::service::aws::s3::{AwsS3, S3Key};
 use crate::service::fal_ai::fal_client::{FalModel, ImageQuality, Lora};
 use crate::service::redis::redis::RedisCacheDriver;
@@ -443,10 +443,9 @@ pub async fn img_s3_upload_completed(
         return Ok((StatusCode::NO_CONTENT).into_response().into_response());
     }
 
-    ImageActiveModel::from(image)
-        .upload_s3_completed(&ctx.db)
-        .await
-        .ok();
+    // Only a Processing image changes: one the settle_stuck task gave up on
+    // (and refunded) stays Failed.
+    ImageEntity::complete_copy(&ctx.db, image.id).await?;
 
     Ok((StatusCode::OK).into_response())
 }

@@ -1,5 +1,3 @@
-use bytes::Bytes;
-use derive_more::Constructor;
 use loco_rs::prelude::*;
 use std::process::Stdio;
 use thiserror::Error;
@@ -11,32 +9,16 @@ use crate::{
         _entities::sea_orm_active_enums::AspectRatio, images::UserPrompt, videos::VideoNew,
         UserCreditEntity, UserCreditModel, UserModel, VideoModel,
     },
-    service::fal_ai::fal_client::{
-        download_client, FalAiClient, FalAiClientError, FalModel, QueueResponse, VideoRequest,
-    },
+    service::fal_ai::fal_client::{FalAiClient, FalModel, QueueResponse, VideoRequest},
 };
 
+/// Making a video's thumbnail failed.
 #[derive(Debug, Error)]
 pub enum VideoProcessingError {
-    #[error("FFmpeg library error: {0}")]
+    #[error("FFmpeg error: {0}")]
     FfmpegError(String),
-    #[error("Task panicked or was cancelled")]
-    JoinError(#[from] tokio::task::JoinError),
-    #[error("The provided video file does not contain a video stream")]
-    VideoStreamNotFound,
-    #[error("Failed to find a suitable frame in the video")]
-    FrameNotFound,
-    #[error("Failed to media from Fal API: {0}")]
-    FalAiClientErr(#[from] FalAiClientError),
-    #[error("Storage error: {0}")]
-    StorageError(#[from] loco_rs::storage::StorageError),
 }
 
-#[derive(Debug, Clone, Constructor)]
-pub struct VideoAndImageBytes {
-    pub video_bytes: Bytes,
-    pub image_bytes: Vec<u8>,
-}
 pub trait VideoGenerationTrait {
     fn formatted_prompt(&self) -> UserPrompt;
     fn aspect_ratio(&self) -> AspectRatio;
@@ -91,44 +73,11 @@ impl VideoGenerationService {
         }
     }
 
-    pub async fn download_video(
-        ctx: &AppContext,
+    /// A JPEG of the frame at 1s of the video's local copy (see
+    /// `settlement::copy_video`).
+    pub(crate) async fn extract_thumbnail(
         video_model: &VideoModel,
-    ) -> Result<Bytes, FalAiClientError> {
-        let url = video_model
-            .video_url_fal
-            .clone()
-            .ok_or_else(|| FalAiClientError::RequestFailed("Video url not found".into()))?;
-        let video_bytes = download_client()
-            .get(&url)
-            .send()
-            .await?
-            .error_for_status()?
-            .bytes()
-            .await?;
-        let key = video_model.storage_key();
-        ctx.storage
-            .upload(std::path::Path::new(&key), &video_bytes)
-            .await?;
-        Ok(video_bytes)
-    }
-
-    pub async fn process_video_in_memory(
-        ctx: &AppContext,
-        video_model: &VideoModel,
-    ) -> Result<VideoAndImageBytes, VideoProcessingError> {
-        // 1. Download video directly to memory
-        let video_bytes = Self::download_video(ctx, video_model).await?;
-
-        // 2. Extract thumbnail
-        let image_thumb = Self::extract_thumbnail(video_model).await?;
-
-        // 3. Return video and thumbnail
-        Ok(VideoAndImageBytes::new(video_bytes, image_thumb))
-    }
-
-    /// A JPEG of the frame at 1s of the downloaded video.
-    async fn extract_thumbnail(video_model: &VideoModel) -> Result<Vec<u8>, VideoProcessingError> {
+    ) -> Result<Vec<u8>, VideoProcessingError> {
         let path = format!("storage/{}", video_model.storage_key());
         let child = Command::new("ffmpeg")
             .args([

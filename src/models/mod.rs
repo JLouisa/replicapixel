@@ -8,6 +8,7 @@ pub type UserEntity = users::Entity;
 pub mod images;
 pub type ImageActiveModel = images::ActiveModel;
 pub type ImageModel = images::Model;
+pub type ImageEntity = images::Entity;
 
 pub mod training_models;
 pub type TrainingModelActiveModel = training_models::ActiveModel;

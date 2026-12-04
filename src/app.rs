@@ -55,6 +55,7 @@ impl Hooks for App {
             Box::new(initializers::redis::RedisClient),
             Box::new(initializers::axum_session::AxumSessionInitializer),
             Box::new(initializers::oauth2::OAuth2StoreInitializer),
+            Box::new(initializers::settle_stuck::SettleStuck),
         ])
     }
 
@@ -107,8 +108,8 @@ impl Hooks for App {
         Ok(())
     }
 
-    #[allow(unused_variables)]
     fn register_tasks(tasks: &mut Tasks) {
+        tasks.register(tasks::settle_stuck::SettleStuck);
         // tasks-inject (do not remove)
     }
     async fn truncate(ctx: &AppContext) -> Result<()> {

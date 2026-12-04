@@ -4,6 +4,7 @@ pub mod meta_client;
 pub mod oauth2;
 pub mod redis;
 pub mod s3;
+pub mod settle_stuck;
 pub mod stripe;
 pub mod view_engine;
 pub mod website;
