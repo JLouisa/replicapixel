@@ -16,10 +16,10 @@ npm run build             # static files in dist/, which the Rust server serves 
 npm run dev               # or: hot reload on http://localhost:3000/studio/photo
 ```
 
-The Rust server serves `dist/` at `/studio` when `settings.dashboard.kind` is
-`spa` (env `DASHBOARD`; `spa` in `config/local.yaml` and `development.yaml`,
-`tera` in `production.yaml`). It does not start when that is set and `dist/`
-was not built. Rebuild after changing the app; `npm run dev` is the faster loop.
+The Rust server serves `dist/` at `/studio`: `settings.dashboard.kind` (env
+`DASHBOARD`) is `spa` in every config and when the setting is missing; `tera`
+brings back the old dashboard. It does not start when `dist/` was not built.
+Rebuild after changing the app; `npm run dev` is the faster loop.
 
 The app uses the Rust JSON API in `src/controllers/api_v2.rs`, documented in
 [BACKEND_API.md](BACKEND_API.md). With `VITE_USE_MOCKS=true` (in `.env`, see
@@ -142,12 +142,13 @@ Not ported: `account/` and `notification/` (static mock-ups with no route in
 
 ## Retiring the old dashboard
 
-The Tera dashboard stays as a fallback (`DASHBOARD=tera`) until this app is in
-production. Then:
+This app is the dashboard everywhere, production included: the Docker image
+builds it (the `studio` stage) and ships `dist/` where
+`settings.dashboard.spa_dir` expects it. The Tera dashboard is only a fallback
+(`DASHBOARD=tera`). Once it is no longer needed:
 
-1. Set `DASHBOARD=spa` in production. The Docker image already builds this app
-   (the `studio` stage) and ships `dist/` where `settings.dashboard.spa_dir`
-   expects it.
+1. Remove the `tera` option: `DashboardKind`, its branch in `App::routes` and
+   `dashboard.kind` in the configs (`spa_dir` stays).
 2. Remove the `/studio` routes and handlers in `src/controllers/dashboard.rs`
    and `src/views/dashboard.rs`, and `assets/views/dashboard/`.
 3. Remove the htmx-only handlers and their Tera views/partials:

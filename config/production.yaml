@@ -206,5 +206,5 @@ settings:
   # served from spa_dir (build it with `npm run build` in frontendv2);
   # "tera" is the server-rendered dashboard.
   dashboard:
-    kind: {{ get_env(name="DASHBOARD", default="tera") }}
+    kind: {{ get_env(name="DASHBOARD", default="spa") }}
     spa_dir: {{ get_env(name="DASHBOARD_SPA_DIR", default="frontendv2/dist") }}

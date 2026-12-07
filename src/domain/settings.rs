@@ -18,7 +18,7 @@ pub struct Settings {
     pub fal_ai: FalAiSettings,
     pub stripe: StripeSettings,
     pub redis: RedisSettings,
-    /// A config without it keeps the Tera dashboard.
+    /// A config without it gets the SolidJS studio.
     #[serde(default)]
     pub dashboard: DashboardSettings,
 }
@@ -33,7 +33,7 @@ pub struct DashboardSettings {
 impl Default for DashboardSettings {
     fn default() -> Self {
         Self {
-            kind: DashboardKind::Tera,
+            kind: DashboardKind::Spa,
             spa_dir: "frontendv2/dist".to_string(),
         }
     }
@@ -53,7 +53,8 @@ impl DashboardSettings {
 pub enum DashboardKind {
     /// The SolidJS studio (`frontendv2`), served from `spa_dir` by `initializers::studio`.
     Spa,
-    /// The server-rendered dashboard in `controllers::dashboard`.
+    /// The server-rendered dashboard in `controllers::dashboard`, kept as a
+    /// fallback (`DASHBOARD=tera`) until it is removed.
     Tera,
 }
 impl Settings {
