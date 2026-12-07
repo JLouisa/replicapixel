@@ -9,22 +9,26 @@ import { errorMessage, notify } from "~/lib/toast";
 import type { Video } from "~/lib/types";
 import { autoResize } from "~/lib/utils";
 
-/** The backend fixes the duration (VideoGenRequestParams skips deserializing it). */
-const DURATION_SECONDS = 8;
-
 const fieldClass =
   "block w-full resize-none min-h-[50px] max-h-[200px] px-0 text-sm bg-transparent border-0 focus:ring-0 focus:outline-none text-base-content placeholder-base-content/60 overflow-auto";
 
 /**
  * Floating video prompt bar (create_video_form.html + the Alpine
  * `videoGenForm` store). The disabled +/- duration buttons are gone: the
- * length is fixed server-side, so it is just shown.
+ * length is fixed server-side, so it is just shown. Length and cost come from
+ * the backend (/api/v2/config); below the cost the form is disabled, as the
+ * backend would refuse.
  */
-export function CreateVideoForm(props: { credits: number; onGenerated: (videos: Video[]) => void }) {
+export function CreateVideoForm(props: {
+  credits: number;
+  cost: number;
+  seconds: number;
+  onGenerated: (videos: Video[]) => void;
+}) {
   const { t } = useI18n();
   const [advancedOpen, setAdvancedOpen] = createSignal(false);
   const [loading, setLoading] = createSignal(false);
-  const outOfCredits = () => props.credits < 1;
+  const outOfCredits = () => props.credits < props.cost;
   const disabled = () => loading() || outOfCredits();
 
   const submit = async (e: SubmitEvent) => {
@@ -126,7 +130,7 @@ export function CreateVideoForm(props: { credits: number; onGenerated: (videos: 
                 <option value="portrait">{t("studio-video-portrait")}</option>
               </select>
             </div>
-            <p class="text-sm text-base-content/70 md:text-center">{t("studio-video-length", { seconds: DURATION_SECONDS })}</p>
+            <p class="text-sm text-base-content/70 md:text-center">{t("studio-video-length", { seconds: props.seconds })}</p>
           </div>
         </div>
 
@@ -157,7 +161,9 @@ export function CreateVideoForm(props: { credits: number; onGenerated: (videos: 
           </Show>
         </div>
         <Show when={outOfCredits()}>
-          <p class="px-4 pb-2 text-xs text-center text-base-content/70">{t("studio-out-of-credits")}</p>
+          <p class="px-4 pb-2 text-xs text-center text-base-content/70">
+            {t("studio-video-needs-credits", { cost: props.cost, credits: props.credits })}
+          </p>
         </Show>
       </div>
     </form>

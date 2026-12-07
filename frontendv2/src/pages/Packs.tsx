@@ -19,7 +19,9 @@ export default function PacksPage() {
   const completedModels = () => (models() ?? []).filter((m) => m.training_status === "Completed");
 
   return (
-    <div class="w-fit mx-auto grid grid-cols-1 lg:grid-cols-4 md:grid-cols-2 justify-items-center justify-center gap-y-20 gap-x-14 mt-10 mb-5">
+    // As many 18rem (w-72) cards per row as fit, centred: fixed column counts
+    // overflowed the content area, cutting off the first column.
+    <div class="w-full grid grid-cols-[repeat(auto-fill,18rem)] justify-center gap-y-20 gap-x-14 mt-10 mb-5">
       <Title>{t("packs-page-title")}</Title>
 
       <For each={packs()}>

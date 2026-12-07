@@ -147,6 +147,10 @@ export interface AppConfig {
   image_sizes: [string, string][];
   /** [value, label] pairs from ImageQuality::to_fields(). */
   quality_models: [string, string][];
+  /** Length of every video (the backend's default duration). */
+  video_seconds: number;
+  /** Credits one video costs: video_seconds x VIDEO_COST_PER_SECOND. */
+  video_cost: number;
   create_model: {
     sex: string[];
     ethnicity: string[];

@@ -60,6 +60,7 @@ studio-video-square = Quadratisch
 studio-video-length = Länge: { $seconds } Sekunden
 studio-video-audio = Mit Ton generieren
 studio-video-create = Video erstellen
+studio-video-needs-credits = Ein Video kostet { $cost } Credits, du hast { $credits }. Kaufe Credits, um eines zu erstellen.
 studio-video-started = Videogenerierung gestartet!
 studio-video-status = Status:
 studio-video-prompt = Beschreibung:

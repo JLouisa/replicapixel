@@ -14,7 +14,7 @@ then redirects to `/login`. Errors are Loco JSON `{ error, description }`.
 | Method & path | Body / query | Returns |
 | --- | --- | --- |
 | `GET /session` | | `{ user: UserView, credits: UserCreditsView, settings: UserSettingsView }` |
-| `GET /config` | | `{ website_name, image_sizes, quality_models, create_model, policy: { privacy, terms, model_consent } }` |
+| `GET /config` | | `{ website_name, image_sizes, quality_models, video_seconds, video_cost, create_model, policy: { privacy, terms, model_consent } }` |
 | `GET /models` | | `TrainingModelView[]` (all of the user's models) |
 | `GET /models/{id}` | | `TrainingModelView` |
 | `GET /models/status` | `?ids=1,2` | `TrainingModelView[]` (one poll for all cards) |

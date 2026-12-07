@@ -61,6 +61,7 @@ studio-video-square = Square
 studio-video-length = Length: { $seconds } seconds
 studio-video-audio = Generate with audio
 studio-video-create = Create Video
+studio-video-needs-credits = A video costs { $cost } credits and you have { $credits }. Buy credits to create one.
 studio-video-started = Video generation started!
 studio-video-status = Status:
 studio-video-prompt = Prompt:

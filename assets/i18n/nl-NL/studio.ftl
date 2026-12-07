@@ -60,6 +60,7 @@ studio-video-square = Vierkant
 studio-video-length = Lengte: { $seconds } seconden
 studio-video-audio = Met geluid genereren
 studio-video-create = Video maken
+studio-video-needs-credits = Een video kost { $cost } credits en je hebt er { $credits }. Koop credits om er een te maken.
 studio-video-started = Video wordt gegenereerd!
 studio-video-status = Status:
 studio-video-prompt = Beschrijving:

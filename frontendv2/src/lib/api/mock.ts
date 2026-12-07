@@ -42,6 +42,9 @@ export const mockConfig: AppConfig = {
     ["low", "Low"],
     ["photo", "Photo Realism"],
   ],
+  // DurationSeconds::default() and x VIDEO_COST_PER_SECOND
+  video_seconds: 8,
+  video_cost: 80,
   create_model: {
     sex: ["Male", "Female"],
     ethnicity: [

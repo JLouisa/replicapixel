@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 use validator::Validate;
 
 use crate::{
-    controllers::images::ImageGenRequestParams,
+    controllers::{images::ImageGenRequestParams, video::VIDEO_COST_PER_SECOND},
     domain::{
         cookie::{AppCookie, CookieTrait},
         domain_services::{
@@ -51,7 +51,7 @@ use crate::{
     },
     service::{
         aws::s3::AwsS3,
-        fal_ai::fal_client::FalAiClient,
+        fal_ai::fal_client::{DurationSeconds, FalAiClient},
         redis::{load_cached_web, RedisCacheDriver},
     },
     views::{
@@ -194,11 +194,15 @@ async fn session(auth: auth::JWT, State(ctx): State<AppContext>) -> Result<Respo
 #[debug_handler]
 async fn config(Extension(website): Extension<Website>) -> Result<Response> {
     let policy = &website.website_routes.policy;
+    // Every video gets the default length (VideoGenRequestParams skips it).
+    let video_seconds = DurationSeconds::default().to_int();
     format::json(serde_json::json!({
         "website_name": website.website_basic_info.name,
         "image_sizes": website.website_fields.image_sizes,
         "quality_models": website.website_fields.quality_model,
         "create_model": website.website_fields.create_model,
+        "video_seconds": video_seconds,
+        "video_cost": video_seconds * VIDEO_COST_PER_SECOND,
         "policy": {
             "privacy": policy.privacy,
             "terms": policy.terms,

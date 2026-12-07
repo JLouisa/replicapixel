@@ -47,13 +47,31 @@
   src: url("/assets/fonts/BricolageGrotesque-Regular.ttf") format("truetype");
 } */
 
- @font-face {
+/* Headings (font-bricon). Static files are served under /static; the
+   semibold headings use the Bold face instead of a synthesized one. */
+@font-face {
+  font-family: "Bricolage Grotesque";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/static/fonts/BricolageGrotesque-Regular.ttf") format("truetype");
+}
+
+@font-face {
   font-family: "Bricolage Grotesque";
   font-style: normal;
   font-weight: 500;
   font-display: swap;
-  src: url("/assets/fonts/BricolageGrotesque-Medium.woff2") format("woff2");
-} 
+  src: url("/static/fonts/BricolageGrotesque-Medium.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Bricolage Grotesque";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/static/fonts/BricolageGrotesque-Bold.woff2") format("woff2");
+}
 
 /* @font-face {
   font-family: "Gellix";

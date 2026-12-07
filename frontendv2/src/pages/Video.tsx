@@ -60,7 +60,16 @@ export default function VideoPage() {
 
       <VideoDialog video={selected()} onClose={() => setSelected(null)} onDeleted={list.remove} />
 
-      <CreateVideoForm credits={session()?.credits.credit_amount ?? 0} onGenerated={list.prepend} />
+      <Show when={config()}>
+        {(cfg) => (
+          <CreateVideoForm
+            credits={session()?.credits.credit_amount ?? 0}
+            cost={cfg().video_cost}
+            seconds={cfg().video_seconds}
+            onGenerated={list.prepend}
+          />
+        )}
+      </Show>
     </div>
   );
 }
