@@ -13,11 +13,13 @@ pub mod routes {
     #[derive(Debug, Serialize, Deserialize, Clone)]
     pub struct OtherRoutes {
         pub documentation: String,
+        pub support: String,
     }
     impl OtherRoutes {
         pub fn init() -> Self {
             Self {
                 documentation: String::from(Other::DOCUMENTATION),
+                support: String::from(Other::SUPPORT),
             }
         }
     }
@@ -26,12 +28,14 @@ pub mod routes {
     pub struct Other;
     impl Other {
         pub const DOCUMENTATION: &'static str = "/documentation";
+        pub const SUPPORT: &'static str = "/support";
     }
 }
 
 pub fn routes() -> Routes {
     Routes::new()
         .add(routes::Other::DOCUMENTATION, get(documentation))
+        .add(routes::Other::SUPPORT, get(support))
         .add("/hello", get(hello))
 }
 
@@ -52,4 +56,19 @@ pub async fn documentation(
         .is_other()
         .build();
     views::other::documentation(v, &website_options)
+}
+
+/// How to reach support: the `support_email` from the settings.
+#[debug_handler]
+pub async fn support(
+    Extension(website): Extension<Website>,
+    ViewEngine(v): ViewEngine<TeraView>,
+    LangEngine(lang): LangEngine,
+) -> Result<impl IntoResponse> {
+    let website_options: WebsiteOptions = WebsiteOptions::new()
+        .website(&website)
+        .language(&lang)
+        .is_other()
+        .build();
+    views::other::support(v, &website_options)
 }

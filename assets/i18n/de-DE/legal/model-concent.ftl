@@ -41,7 +41,6 @@ consent-s9-h3 = 9. Änderungen dieser Vereinbarung
 consent-s9-p1 = Wir behalten uns das Recht vor, diese Vereinbarung jederzeit zu ändern. Wenn wir wesentliche Änderungen vornehmen, werden wir Sie über die Dienstoberfläche, per E-Mail oder auf andere angemessene Weise benachrichtigen, bevor die Änderungen in Kraft treten. Ihre fortgesetzte Nutzung der Modellerstellungsfunktion nach einer solchen Benachrichtigung stellt Ihre Annahme der geänderten Vereinbarung dar.
 consent-s10-h3 = 10. Kontaktinformationen
 consent-s10-p1-prefix = Wenn Sie Fragen zu dieser Vereinbarung haben, kontaktieren Sie uns bitte unter
-consent-contact-email = [Ihre Support-E-Mail-Adresse]
 consent-s10-p1-suffix = oder über unsere
 consent-ack-title = Bestätigung:
 consent-ack-text = Indem Sie das Kästchen mit der Aufschrift "Ich stimme der Einverständniserklärung zur Modellerstellung zu" ankreuzen, bestätigen Sie, dass:

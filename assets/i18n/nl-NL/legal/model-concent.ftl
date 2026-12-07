@@ -41,7 +41,6 @@ consent-s9-h3 = 9. Wijzigingen in deze Overeenkomst
 consent-s9-p1 = Wij behouden ons het recht voor om deze Overeenkomst op elk moment te wijzigen. Als we wezenlijke wijzigingen aanbrengen, zullen we u hiervan op de hoogte stellen via de interface van de Dienst, per e-mail of op andere redelijke wijze voordat de wijzigingen van kracht worden. Uw voortgezet gebruik van de functie voor het maken van modellen na een dergelijke kennisgeving houdt uw aanvaarding van de herziene Overeenkomst in.
 consent-s10-h3 = 10. Contactinformatie
 consent-s10-p1-prefix = Als u vragen heeft over deze Overeenkomst, neem dan contact met ons op via
-consent-contact-email = [Uw Support E-mailadres]
 consent-s10-p1-suffix = of via onze
 consent-ack-title = Erkenning:
 consent-ack-text = Door het vakje "Ik ga akkoord met de Toestemmingsovereenkomst voor het Maken van Modellen" aan te vinken, bevestigt u dat:

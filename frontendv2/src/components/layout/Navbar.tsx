@@ -58,6 +58,11 @@ export function Navbar(props: { session: Session; websiteName: string }) {
             </div>
             <ul class="hover-menu-panel transition duration-300 md:absolute top-full right-0 md:w-48 md:shadow-lg md:rounded-b bg-base-100 z-20">
               <li>
+                <a href={links.support()} rel="external" class="flex w-full px-4 py-3 hover:bg-base-300">
+                  {t("studio-support")}
+                </a>
+              </li>
+              <li>
                 <button
                   type="button"
                   onClick={() => void logout()}

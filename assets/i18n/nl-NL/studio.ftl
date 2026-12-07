@@ -91,3 +91,5 @@ studio-settings-password-confirm = Bevestig nieuw wachtwoord
 studio-settings-password-mismatch = De wachtwoorden komen niet overeen.
 studio-settings-password-changed = Je wachtwoord is gewijzigd.
 studio-settings-account-deleted = Je account is verwijderd.
+studio-support = Support
+studio-support-desc = Vragen over je account, een betaling of een generatie? Neem contact met ons op.

@@ -7,6 +7,7 @@ export const links = {
   home: () => backendHref("/"),
   pricing: () => backendHref("/#pricing"),
   login: () => backendHref("/login"),
+  support: () => backendHref("/support"),
 };
 
 /** Dashboard routes. Same URLs the Tera dashboard used (`/studio/...`). */

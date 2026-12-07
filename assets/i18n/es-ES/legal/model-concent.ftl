@@ -41,7 +41,6 @@ consent-s9-h3 = 9. Modificaciones a este Acuerdo
 consent-s9-p1 = Nos reservamos el derecho de modificar este Acuerdo en cualquier momento. Si realizamos cambios sustanciales, se lo notificaremos a través de la interfaz del Servicio, por correo electrónico u otros medios razonables antes de que los cambios entren en vigor. Su uso continuado de la función de creación de Modelos después de dicha notificación constituye su aceptación del Acuerdo revisado.
 consent-s10-h3 = 10. Información de Contacto
 consent-s10-p1-prefix = Si tiene alguna pregunta sobre este Acuerdo, contáctenos en
-consent-contact-email = [Su Dirección de Correo de Soporte]
 consent-s10-p1-suffix = o a través de nuestra
 consent-ack-title = Reconocimiento:
 consent-ack-text = Al marcar la casilla "Acepto el Acuerdo de Consentimiento para la Creación de Modelos", usted confirma que:

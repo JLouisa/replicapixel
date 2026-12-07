@@ -354,6 +354,12 @@ function SettingsContent(props: { session: Session; privacy: string; terms: stri
               </div>
 
               <PolicyLink
+                href={links.support()}
+                icon="mail"
+                title={t("studio-support")}
+                description={t("studio-support-desc")}
+              />
+              <PolicyLink
                 href={props.privacy}
                 icon="shieldCheck"
                 title={t("settings-privacy-policy-title")}

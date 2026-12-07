@@ -1,0 +1,48 @@
+{% set website = options.website %} {% set brand = website.website_basic_info.name %} {% set
+email = website.website_basic_info.support_email %} {% set policy = website.website_routes.policy %}
+{% set lang = options.language %}
+<!DOCTYPE html>
+<html lang="{{ lang }}" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{{ brand }} | {{ t(key="support-title", lang=lang) }}</title>
+    <link rel="icon" type="image/x-icon" href="/static/favicon.ico" />
+    <link href="/static/css/output.css" rel="stylesheet" type="text/css" />
+    <script src="/static/js/index.js" defer></script>
+  </head>
+  <body class="min-h-screen bg-base-200 text-base-content">
+    <main class="max-w-2xl mx-auto px-4 py-10 sm:py-16">
+      <header class="flex items-center justify-between mb-12">
+        <a href="/" class="text-lg font-bold">{{ brand }}</a>
+        {% include "partials/parts/language_menu.html" %}
+      </header>
+
+      <h1 class="font-bricon text-4xl sm:text-5xl font-semibold mb-4">
+        {{ t(key="support-title", lang=lang) }}
+      </h1>
+      <p class="text-lg text-base-content/80 mb-8">{{ t(key="support-intro", lang=lang) }}</p>
+
+      <section class="card bg-base-100 shadow">
+        <div class="card-body">
+          <h2 class="card-title">{{ t(key="support-email-title", lang=lang) }}</h2>
+          <a class="link link-primary text-xl font-semibold break-all" href="mailto:{{ email }}"
+            >{{ email }}</a
+          >
+          <p class="mt-4 text-base-content/70">{{ t(key="support-include-intro", lang=lang) }}</p>
+          <ul class="list-disc list-inside text-base-content/70 space-y-1">
+            <li>{{ t(key="support-include-account", lang=lang) }}</li>
+            <li>{{ t(key="support-include-order", lang=lang) }}</li>
+            <li>{{ t(key="support-include-problem", lang=lang) }}</li>
+          </ul>
+        </div>
+      </section>
+
+      <nav class="mt-10 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+        <a class="link" href="/">{{ t(key="support-back-home", lang=lang) }}</a>
+        <a class="link" href="{{ policy.privacy }}">{{ t(key="support-privacy", lang=lang) }}</a>
+        <a class="link" href="{{ policy.terms }}">{{ t(key="support-terms", lang=lang) }}</a>
+      </nav>
+    </main>
+  </body>
+</html>

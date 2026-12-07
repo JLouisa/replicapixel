@@ -41,7 +41,6 @@ consent-s9-h3 = 9. Modifiche a questo Accordo
 consent-s9-p1 = Ci riserviamo il diritto di modificare questo Accordo in qualsiasi momento. Se apportiamo modifiche sostanziali, ti informeremo tramite l'interfaccia del Servizio, via email o con altri mezzi ragionevoli prima che le modifiche entrino in vigore. Il tuo uso continuato della funzione di creazione del Modello dopo tale notifica costituisce la tua accettazione dell'Accordo rivisto.
 consent-s10-h3 = 10. Informazioni di Contatto
 consent-s10-p1-prefix = Se hai domande su questo Accordo, ti preghiamo di contattarci a
-consent-contact-email = [Il tuo Indirizzo Email di Supporto]
 consent-s10-p1-suffix = o tramite la nostra
 consent-ack-title = Riconoscimento e Accettazione:
 consent-ack-text = Spuntando la casella "Accetto l'Accordo di Consenso per la Creazione del Modello", confermi che:

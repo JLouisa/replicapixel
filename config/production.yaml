@@ -184,6 +184,7 @@ settings:
     site: {{ get_env(name="SITE") }}
     site_domain: {{ get_env(name="SITE_DOMAIN") }}
     from_email: {{ get_env(name="FROM_EMAIL") }}
+    support_email: {{ get_env(name="SUPPORT_EMAIL", default="jissicko@gmail.com") }}
     google:
       google_client_id: {{ get_env(name="GOOGLE_OAUTH_CLIENT_ID") }}
       google_analytics_id: {{ get_env(name="GOOGLE_ANALYTICS_ID", default="YOUR_GA_ID_ENV") }}

@@ -91,3 +91,5 @@ studio-settings-password-confirm = Neues Passwort bestätigen
 studio-settings-password-mismatch = Die Passwörter stimmen nicht überein.
 studio-settings-password-changed = Dein Passwort wurde geändert.
 studio-settings-account-deleted = Dein Konto wurde gelöscht.
+studio-support = Support
+studio-support-desc = Fragen zu deinem Konto, einer Zahlung oder einer Generierung? Kontaktiere uns.

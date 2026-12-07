@@ -101,6 +101,13 @@ pub struct WebsiteBasicInfo {
     pub from_email: String,
     pub google: GoogleAnalytics,
     pub meta_pixel: MetaPixel,
+    /// Where customers write for help: the support page and the policies.
+    #[serde(default = "default_support_email")]
+    pub support_email: String,
+}
+/// For a config without `support_email` (it is set in the repo's configs).
+fn default_support_email() -> String {
+    "jissicko@gmail.com".to_string()
 }
 impl WebsiteBasicInfo {
     pub fn from_mail(&self) -> String {

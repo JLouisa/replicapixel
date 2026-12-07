@@ -41,7 +41,6 @@ consent-s9-h3 = 9. Modifications to this Agreement
 consent-s9-p1 = We reserve the right to modify this Agreement at any time. If we make material changes, we will notify you through the Service interface, by email, or other reasonable means before the changes take effect. Your continued use of the Model creation feature after such notification constitutes your acceptance of the revised Agreement.
 consent-s10-h3 = 10. Contact Information
 consent-s10-p1-prefix = If you have any questions about this Agreement, please contact us at
-consent-contact-email = [Your Support Email Address]
 consent-s10-p1-suffix = or via our
 consent-ack-title = Acknowledgement:
 consent-ack-text = By checking the box labelled "I agree to the Model Creation Consent Agreement", you confirm that:

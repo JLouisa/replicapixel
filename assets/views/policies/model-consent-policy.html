@@ -137,8 +137,8 @@
       <h3>{{ t(key="consent-s10-h3", lang=lang) }}</h3>
       <p>
         {{ t(key="consent-s10-p1-prefix", lang=lang) }}
-        <a href="mailto:support@replicapixel.com"
-          >{{ t(key="consent-contact-email", lang=lang) }}</a
+        <a href="mailto:{{ website.website_basic_info.support_email }}"
+          >{{ website.website_basic_info.support_email }}</a
         >
         {{ t(key="consent-s10-p1-suffix", lang=lang) }}
       </p>
