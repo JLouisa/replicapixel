@@ -15,6 +15,7 @@ use crate::{
         images::ImagesModelList,
         join::{
             packs::load_pack_and_translation,
+            user_credits_models::JoinError,
             user_pack::{load_user_and_one_pack, load_user_one_training_model_one_pack},
         },
         users::UserPid,
@@ -117,6 +118,26 @@ async fn load_models_all(db: &DatabaseConnection, id: i32) -> Result<TrainingMod
 async fn load_pack_by_title_url(db: &DatabaseConnection, title_url: &str) -> Result<PackModel> {
     let pack = PackModel::find_by_title_url(db, title_url).await?;
     Ok(pack)
+}
+/// A pack missing from the cached list, from the database; `None` when no
+/// pack (or no translation of it) has this URL.
+async fn find_pack(
+    db: &DatabaseConnection,
+    title_url: &str,
+    lang: &Language,
+) -> Result<Option<PackView>> {
+    match lang {
+        Language::English => match PackModel::find_by_title_url(db, title_url).await {
+            Ok(pack) => Ok(Some(pack.into())),
+            Err(ModelError::EntityNotFound) => Ok(None),
+            Err(err) => Err(err.into()),
+        },
+        _ => match load_pack_and_translation(db, title_url, lang).await {
+            Ok(pack) => Ok(Some(pack.into())),
+            Err(JoinError::PackNotFound(_) | JoinError::ModelNotFound(_)) => Ok(None),
+            Err(err) => Err(err.into()),
+        },
+    }
 }
 async fn load_packs_all(db: &DatabaseConnection) -> Result<PackModelList> {
     let pack = PackModel::find_all_packs(db).await?;
@@ -225,7 +246,7 @@ pub async fn show_pack(
     State(ctx): State<AppContext>,
     ViewEngine(v): ViewEngine<TeraView>,
     LangEngine(lang): LangEngine,
-) -> Result<impl IntoResponse> {
+) -> Result<Response> {
     let user: Option<UserView> = match auth {
         Ok(auth) => {
             let user_pid = UserPid::new(&auth.claims.pid);
@@ -248,11 +269,9 @@ pub async fn show_pack(
 
     let pack = match pack {
         Some(p) => p.clone(),
-        None => match lang {
-            Language::English => load_pack_by_title_url(&ctx.db, &title_url).await?.into(),
-            _ => load_pack_and_translation(&ctx.db, &title_url, &lang)
-                .await?
-                .into(),
+        None => match find_pack(&ctx.db, &title_url, &lang).await? {
+            Some(pack) => pack,
+            None => return Ok(views::not_found::page_response()),
         },
     };
     let pack_images = pack.create_item_groups();
@@ -268,7 +287,7 @@ pub async fn show_pack(
         .is_pack()
         .build();
 
-    views::packs::packs(v, &website_options)
+    Ok(views::packs::packs(v, &website_options)?.into_response())
 }
 
 #[debug_handler]
@@ -280,7 +299,7 @@ pub async fn show_pack_partial(
     State(ctx): State<AppContext>,
     ViewEngine(v): ViewEngine<TeraView>,
     LangEngine(lang): LangEngine,
-) -> Result<impl IntoResponse> {
+) -> Result<Response> {
     let user: Option<UserView> = match auth {
         Ok(auth) => {
             let user_pid = UserPid::new(&auth.claims.pid);
@@ -303,11 +322,9 @@ pub async fn show_pack_partial(
 
     let pack = match pack {
         Some(p) => p.clone(),
-        None => match lang {
-            Language::English => load_pack_by_title_url(&ctx.db, &title_url).await?.into(),
-            _ => load_pack_and_translation(&ctx.db, &title_url, &lang)
-                .await?
-                .into(),
+        None => match find_pack(&ctx.db, &title_url, &lang).await? {
+            Some(pack) => pack,
+            None => return Ok(views::not_found::page_response()),
         },
     };
     let pack_images = pack.create_item_groups();
@@ -322,7 +339,7 @@ pub async fn show_pack_partial(
         .is_pack_partial()
         .build();
 
-    views::packs::packs_partial(v, &website_options)
+    Ok(views::packs::packs_partial(v, &website_options)?.into_response())
 }
 
 #[debug_handler]

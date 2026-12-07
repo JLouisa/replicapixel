@@ -1,10 +1,12 @@
 use crate::domain::settings::{DashboardKind, DashboardSettings, Settings};
 use crate::middleware::cookie::CookieConsentLayer;
+use crate::views;
 #[allow(unused_imports)]
 use crate::{
     controllers, initializers, models::_entities::users, tasks, workers::downloader::DownloadWorker,
 };
 use async_trait::async_trait;
+use axum::Router as AxumRouter;
 use loco_rs::{
     app::{AppContext, Hooks, Initializer},
     bgworker::{BackgroundWorker, Queue},
@@ -87,6 +89,13 @@ impl Hooks for App {
             routes = routes.add_route(controllers::admin::routes());
         }
         routes
+    }
+
+    /// URLs no route matches get the 404 page with status 404 (JSON under
+    /// /api). This runs after Loco's middlewares, so it replaces their
+    /// fallback: an empty 404 in production, a page with status 200 elsewhere.
+    async fn after_routes(router: AxumRouter, _ctx: &AppContext) -> Result<AxumRouter> {
+        Ok(router.fallback(views::not_found::fallback))
     }
 
     async fn connect_workers(ctx: &AppContext, queue: &Queue) -> Result<()> {
