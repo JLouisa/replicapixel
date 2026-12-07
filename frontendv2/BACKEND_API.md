@@ -92,8 +92,20 @@ Implemented in `src/domain/domain_services/account_deletion.rs`:
 - **Windows build:** `TcpKeepalive::with_retries` (Unix-only) is gated, so the
   crate compiles on Windows. Linux builds are unchanged.
 
-## Not covered yet
+## Later backend changes
 
-- fal.ai webhooks are not signature-verified. Anyone who knows a request id
-  could post a fake result. fal.ai signs webhooks (ED25519, JWKS); verifying
-  them belongs in `controllers/webhooks.rs`.
+- **Webhooks are signature-verified.** `controllers/webhooks.rs` checks fal.ai's
+  ED25519 signature against its JWKS (`settings.fal_ai.webhook_verify`:
+  `enforce` by default, `log` to only log failures).
+- **Stuck generations are settled by the server.** Every 5 minutes the server
+  asks fal.ai about generations whose webhook never came and finishes them, or
+  refunds them once they fail or take too long; copies to S3 that failed are
+  retried. The app picks this up through its status polling.
+- **Language cookie.** `POST /api/auth/language` set the `lang` cookie to the
+  previously saved language for logged-in users, so the app (which reads its
+  language from that cookie) only switched on a second try. It now sets the
+  chosen one.
+- **Login lands in the studio with a page load.** A successful login answers
+  `HX-Redirect: /studio/models`, and `/login` redirects a logged-in user to
+  `/studio/photo`. Both rendered Tera dashboard HTML before, which bypassed
+  this app.

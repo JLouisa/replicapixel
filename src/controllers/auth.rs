@@ -3,7 +3,6 @@
 #![allow(clippy::unused_async)]
 use crate::domain::dal::load_user;
 use crate::{
-    controllers::dashboard::CurrentPage,
     domain::{
         cookie::{AppCookie, CookieTrait, UserCookieTrait},
         mailer_options::MailerOptions,
@@ -11,13 +10,13 @@ use crate::{
         website::{Website, WebsiteOptions},
     },
     mailers::auth::AuthMailer,
-    middleware::{client_ip::ClientIp, cookie::ExtractConsentState, i18nv2::LangEngine},
+    middleware::{client_ip::ClientIp, i18nv2::LangEngine},
     models::{
         _entities::{
             sea_orm_active_enums::{Account, Language, PlanNames},
             users,
         },
-        join::user_credits_models::{load_user_and_settings, load_user_credit_training},
+        join::user_credits_models::load_user_and_settings,
         users::{LoginParams, PasswordChangeParams, RegisterParams, UserPid},
         PlanModel, UserModel, UserSettingsModel,
     },
@@ -44,6 +43,7 @@ use std::{borrow::Cow, collections::HashMap, sync::OnceLock};
 use validator::ValidationErrorsKind;
 
 use crate::controllers::auth::routes as AuthRoutes;
+use crate::controllers::dashboard::routes::Dashboard;
 use crate::controllers::payment::routes::Payment as PaymentRoutes;
 
 pub static EMAIL_DOMAIN_RE: OnceLock<Regex> = OnceLock::new();
@@ -151,6 +151,11 @@ pub fn routes() -> Routes {
     // // .add(routes::Auth::API_CHECK_USER, get(check_user))
 }
 
+/// The URL of a studio page, e.g. `studio_url(Dashboard::PHOTO)`.
+fn studio_url(page: &str) -> String {
+    format!("{}{}", Dashboard::BASE, page)
+}
+
 pub struct HxRedirect(String);
 impl HxRedirect {
     pub fn new(url: &str) -> Self {
@@ -158,6 +163,12 @@ impl HxRedirect {
     }
     pub fn login() -> Self {
         Self(String::from(routes::Auth::LOGIN))
+    }
+    /// A full page load of a studio page. An htmx swap only works for the Tera
+    /// dashboard, not for the SolidJS studio that `settings.dashboard` can put
+    /// at `/studio`.
+    pub fn studio(page: &str) -> Self {
+        Self(studio_url(page))
     }
     pub fn payment(user: &UserModel, plan: &PricingView) -> Self {
         let link = format!(
@@ -743,29 +754,13 @@ async fn api_login(
     }
 
     let user_pid = UserPid::new(user.pid.to_string());
-    let (user, user_credits, training_models) =
-        load_user_credit_training(&ctx.db, &user_pid).await?;
     let settings = get_user_settings(&ctx.db, &cache, &user_pid).await?;
 
     let cookie = user.create_cookie_strict(&ctx)?;
     let cookie_lang = AppCookie::create_language_cookie(settings.language);
+    let studio = HxRedirect::studio(Dashboard::TRAINING_MODELS);
 
-    let website_options = WebsiteOptions::new()
-        .website(&website)
-        .language(&lang)
-        .user(user.into())
-        .language(&settings.language)
-        .user_credits(user_credits.into())
-        .training_models(training_models.into())
-        .current_page(CurrentPage::Models);
-
-    let view_response = format::render().view(
-        &v,
-        "dashboard/dashboard_base_extend_partial.html",
-        data!({"options": website_options}),
-    )?;
-
-    Ok((cookie_jar.add(cookie).add(cookie_lang), view_response).into_response())
+    Ok((cookie_jar.add(cookie).add(cookie_lang), studio).into_response())
 }
 
 #[debug_handler]
@@ -817,20 +812,20 @@ async fn current(auth: auth::JWT, State(ctx): State<AppContext>) -> Result<Respo
     format::json(CurrentResponse::new(&user))
 }
 
-/// Magic link authentication provides a secure and passwordless way to log in to the application.
-///
-/// # Flow
-/// 1. **Request a Magic Link**:  
-///    A registered user sends a POST request to `/magic-link` with their email.  
-///    If the email exists, a short-lived, one-time-use token is generated and sent to the user's email.  
-///    For security and to avoid exposing whether an email exists, the response always returns 200, even if the email is invalid.
-///
-/// 2. **Click the Magic Link**:  
-///    The user clicks the link (/magic-link/{token}), which validates the token and its expiration.  
-///    If valid, the server generates a JWT and responds with a [`LoginResponse`].  
-///    If invalid or expired, an unauthorized response is returned.
-///
-/// This flow enhances security by avoiding traditional passwords and providing a seamless login experience.
+// Magic link authentication provides a secure and passwordless way to log in to the application.
+//
+// # Flow
+// 1. **Request a Magic Link**:
+//    A registered user sends a POST request to `/magic-link` with their email.
+//    If the email exists, a short-lived, one-time-use token is generated and sent to the user's email.
+//    For security and to avoid exposing whether an email exists, the response always returns 200, even if the email is invalid.
+//
+// 2. **Click the Magic Link**:
+//    The user clicks the link (/magic-link/{token}), which validates the token and its expiration.
+//    If valid, the server generates a JWT and responds with a [`LoginResponse`].
+//    If invalid or expired, an unauthorized response is returned.
+//
+// This flow enhances security by avoiding traditional passwords and providing a seamless login experience.
 
 //     let user = user.into_active_model().create_magic_link(&ctx.db).await?;
 
@@ -846,57 +841,35 @@ async fn current(auth: auth::JWT, State(ctx): State<AppContext>) -> Result<Respo
 //     format::json(LoginResponse::new(&user, &token))
 // }
 
+/// Logged in: the studio. A token for an account that no longer exists is
+/// cleared and the login form shown, as for anyone else.
 #[debug_handler]
 pub async fn get_login(
     auth: Result<auth::JWT>,
-    ExtractConsentState(cc_cookie): ExtractConsentState,
     ViewEngine(v): ViewEngine<TeraView>,
     Extension(website): Extension<Website>,
     State(ctx): State<AppContext>,
     LangEngine(lang): LangEngine,
-) -> Result<impl IntoResponse> {
-    let view_response = if let Ok(auth) = auth {
-        let user_pid = UserPid::new(&auth.claims.pid);
-        let (user, user_credits, training_models) =
-            match load_user_credit_training(&ctx.db, &user_pid).await {
-                Ok((user, user_credits, training_models)) => (user, user_credits, training_models),
-                Err(_) => {
-                    let view = format::render().view(
-                        &v,
-                        "auth/login/login_form.html",
-                        data!({"options": WebsiteOptions::new().website(&website).language(&lang)}),
-                    )?;
-                    let cookie = AppCookie::logout_cookie();
-                    let cookie_jar = CookieJar::new().add(cookie);
-                    return Ok((cookie_jar, view));
-                }
-            };
-        let website_options = WebsiteOptions::new()
-            .website(&website)
-            .language(&lang)
-            .cc_cookie(&cc_cookie)
-            .user(user.into())
-            .user_credits(user_credits.into())
-            .training_models(training_models.into())
-            .current_page(CurrentPage::Album)
-            .is_logged_in()
-            .is_initial_load();
-        format::render().view(
-            &v,
-            "dashboard/dashboard_base_extend.html",
-            data!({"options": website_options}),
-        )?
-    } else {
-        format::render().view(
-            &v,
-            "auth/login/login_form.html",
-            data!({"options": WebsiteOptions::new().website(&website).language(&lang)}),
-        )?
-    };
-
-    Ok((CookieJar::new(), view_response))
+) -> Result<Response> {
+    let mut cookie_jar = CookieJar::new();
+    if let Ok(jwt) = auth {
+        if UserModel::find_by_pid(&ctx.db, &jwt.claims.pid)
+            .await
+            .is_ok()
+        {
+            return Ok(Redirect::to(&studio_url(Dashboard::PHOTO)).into_response());
+        }
+        cookie_jar = cookie_jar.add(AppCookie::logout_cookie());
+    }
+    let view = format::render().view(
+        &v,
+        "auth/login/login_form.html",
+        data!({"options": WebsiteOptions::new().website(&website).language(&lang)}),
+    )?;
+    Ok((cookie_jar, view).into_response())
 }
 
+/// The htmx version of `get_login`.
 #[debug_handler]
 pub async fn partial_login(
     auth: Result<auth::JWT>,
@@ -904,44 +877,23 @@ pub async fn partial_login(
     Extension(website): Extension<Website>,
     State(ctx): State<AppContext>,
     LangEngine(lang): LangEngine,
-) -> Result<impl IntoResponse> {
-    let view_response = if let Ok(jwt) = auth {
-        let user_pid = UserPid::new(&jwt.claims.pid);
-        let (user, user_credits, training_models) =
-            match load_user_credit_training(&ctx.db, &user_pid).await {
-                Ok((user, user_credits, training_models)) => (user, user_credits, training_models),
-                Err(_) => {
-                    let view = format::render().view(
-                        &v,
-                        "auth/login/login_partial.html",
-                        data!({"options": WebsiteOptions::new().website(&website).language(&lang)}),
-                    )?;
-                    let cookie = AppCookie::logout_cookie();
-                    let cookie_jar = CookieJar::new().add(cookie);
-                    return Ok((cookie_jar, view));
-                }
-            };
-        let website_options = WebsiteOptions::new()
-            .website(&website)
-            .language(&lang)
-            .user(user.into())
-            .user_credits(user_credits.into())
-            .training_models(training_models.into())
-            .is_logged_in();
-        format::render().view(
-            &v,
-            "dashboard/dashboard_base_extend_partial.html",
-            data!({"options": website_options}),
-        )?
-    } else {
-        format::render().view(
-            &v,
-            "auth/login/login_partial.html",
-            data!({"options": WebsiteOptions::new().website(&website).language(&lang)}),
-        )?
-    };
-
-    Ok((CookieJar::new(), view_response))
+) -> Result<Response> {
+    let mut cookie_jar = CookieJar::new();
+    if let Ok(jwt) = auth {
+        if UserModel::find_by_pid(&ctx.db, &jwt.claims.pid)
+            .await
+            .is_ok()
+        {
+            return Ok(HxRedirect::studio(Dashboard::PHOTO).into_response());
+        }
+        cookie_jar = cookie_jar.add(AppCookie::logout_cookie());
+    }
+    let view = format::render().view(
+        &v,
+        "auth/login/login_partial.html",
+        data!({"options": WebsiteOptions::new().website(&website).language(&lang)}),
+    )?;
+    Ok((cookie_jar, view).into_response())
 }
 
 #[debug_handler]

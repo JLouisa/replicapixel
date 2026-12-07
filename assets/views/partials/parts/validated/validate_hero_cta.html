@@ -4,16 +4,13 @@
 <div id="hero-cta" class="flex items-center justify-center shrink-0 gap-2" {% if is_ott %} hx-swap-oob="true" {% endif %}>
 {% if user or is_ott %}
   <div>
-    <div
+    <a
       id="shiningButton-{{ timestamp }}"
-      hx-get="{{ studio_link }}"
-      hx-target="#app"
-      hx-swap="innerHTML"
-      hx-push-url="{{ studio_link }}"
+      href="{{ studio_link }}"
       class="relative flex flex-row items-center lg:gap-4 p-2 lg:p-3 lg:px-6 my-[-0.5rem] lg:my-[-1rem] overflow-hidden rounded-full font-semibold text-white shadow-md transition-all duration-150 bg-gradient-to-r from-[var(--color-grn-from)] to-[var(--color-grn-to)] hover:shadow-lg hover:brightness-110 active:scale-95 active:brightness-90 cursor-pointer"
     >
       {{ t(key="cta-take-photos", lang=lang) }}{% include "partials/svg/triple_stars.html" %}
-    </div>
+    </a>
     <script>
       shiningBtn("shiningButton-{{ timestamp }}");
     </script>

@@ -18,6 +18,43 @@ pub struct Settings {
     pub fal_ai: FalAiSettings,
     pub stripe: StripeSettings,
     pub redis: RedisSettings,
+    /// A config without it keeps the Tera dashboard.
+    #[serde(default)]
+    pub dashboard: DashboardSettings,
+}
+
+/// Which app answers `/studio`.
+#[derive(Debug, Clone, Deserialize)]
+pub struct DashboardSettings {
+    pub kind: DashboardKind,
+    /// Where `npm run build` in frontendv2 puts the SolidJS studio.
+    pub spa_dir: String,
+}
+impl Default for DashboardSettings {
+    fn default() -> Self {
+        Self {
+            kind: DashboardKind::Tera,
+            spa_dir: "frontendv2/dist".to_string(),
+        }
+    }
+}
+impl DashboardSettings {
+    /// For `Hooks::routes`, which cannot return an error. A broken `settings`
+    /// section still stops the app: the initializers read it as well.
+    pub fn load(ctx: &AppContext) -> Self {
+        Settings::init(ctx)
+            .map(|settings| settings.dashboard)
+            .unwrap_or_default()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DashboardKind {
+    /// The SolidJS studio (`frontendv2`), served from `spa_dir` by `initializers::studio`.
+    Spa,
+    /// The server-rendered dashboard in `controllers::dashboard`.
+    Tera,
 }
 impl Settings {
     /// The `settings` section of the config. An error when it is missing or

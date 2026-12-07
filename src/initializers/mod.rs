@@ -6,5 +6,6 @@ pub mod redis;
 pub mod s3;
 pub mod settle_stuck;
 pub mod stripe;
+pub mod studio;
 pub mod view_engine;
 pub mod website;

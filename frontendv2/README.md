@@ -11,17 +11,22 @@ Requires Node `^20.19` or `>=22.12` (Vite 8).
 
 ```bash
 cd frontendv2
-cp .env.example .env      # VITE_USE_MOCKS=true works without the backend
 npm install
-npm run dev               # http://localhost:3000/studio/photo
-npm run build             # static files in dist/, served under /studio/
+npm run build             # static files in dist/, which the Rust server serves at /studio
+npm run dev               # or: hot reload on http://localhost:3000/studio/photo
 ```
 
-`VITE_USE_MOCKS=true` answers every API call with in-browser data that mirrors
-the Rust view models. A prompt containing "fail" simulates a refunded fal.ai
-failure. Mock data is only bundled when the flag is on. With
-`VITE_USE_MOCKS=false` the app uses the Rust JSON API in
-`src/controllers/api_v2.rs`, documented in [BACKEND_API.md](BACKEND_API.md).
+The Rust server serves `dist/` at `/studio` when `settings.dashboard.kind` is
+`spa` (env `DASHBOARD`; `spa` in `config/local.yaml` and `development.yaml`,
+`tera` in `production.yaml`). It does not start when that is set and `dist/`
+was not built. Rebuild after changing the app; `npm run dev` is the faster loop.
+
+The app uses the Rust JSON API in `src/controllers/api_v2.rs`, documented in
+[BACKEND_API.md](BACKEND_API.md). With `VITE_USE_MOCKS=true` (in `.env`, see
+`.env.example`) every API call is answered by in-browser data that mirrors the
+Rust view models instead, so the UI runs without the backend; a prompt
+containing "fail" simulates a refunded fal.ai failure. The flag is read at
+build time: mock data is only bundled when it is on.
 
 ## How it fits with the Rust app
 
@@ -30,13 +35,14 @@ browser ──/studio/*──────────────▶ static SPA 
         └─everything else─────────▶ Loco (/api, /settings, /payment, /static, home, login, …)
 ```
 
-- **One origin.** In production a reverse proxy (or any static host in front of
-  Loco) serves `dist/` at `/studio/`. It falls back to `/studio/index.html` for
-  deep links like `/studio/album/deleted`. Every other path goes to Loco. The
-  httpOnly JWT `auth` cookie is then sent with every API call automatically.
-  In dev, the Vite proxy does the same: every path outside `/studio` goes to
-  `BACKEND_URL`, so logging in, `/api` calls and links to `/` all work from
-  `localhost:3000`.
+- **One origin.** Loco serves `dist/` at `/studio/` (`src/initializers/studio.rs`)
+  and falls back to `index.html` for deep links like `/studio/album/deleted`;
+  the Tera dashboard routes are then not mounted. Every other path is Loco as
+  before, so the httpOnly JWT `auth` cookie is sent with every API call
+  automatically. Logging in, and the home page's studio buttons, load `/studio`
+  as a full page. In dev, the Vite proxy does the same: every path outside
+  `/studio` goes to `BACKEND_URL`, so logging in, `/api` calls and links to `/`
+  all work from `localhost:3000`.
 - **API calls** live in `src/lib/api/api.ts`, built on `http.ts` (`fetch` with
   credentials). A 401 sends the browser to `/login`, as the Tera handlers did.
   Reads are cached and revalidated with the router's `query`/`createAsync`
@@ -136,10 +142,11 @@ Not ported: `account/` and `notification/` (static mock-ups with no route in
 
 ## Retiring the old dashboard
 
-The Tera dashboard stays as a fallback until this app is in production. Then:
+The Tera dashboard stays as a fallback (`DASHBOARD=tera`) until this app is in
+production. Then:
 
-1. Point the reverse proxy's `/studio` at `dist/` (SPA fallback to
-   `/studio/index.html`).
+1. Build `frontendv2` in the Docker image, copy `dist/` next to the binary
+   (`settings.dashboard.spa_dir`) and set `DASHBOARD=spa`.
 2. Remove the `/studio` routes and handlers in `src/controllers/dashboard.rs`
    and `src/views/dashboard.rs`, and `assets/views/dashboard/`.
 3. Remove the htmx-only handlers and their Tera views/partials:
@@ -148,7 +155,9 @@ The Tera dashboard stays as a fallback until this app is in production. Then:
    `images::favorite_toggle`, `video::generate`, `video::check_video_status`,
    `video::video_infinite_handler`, `training_models::check_model`,
    `packs::generate_packs_images`, `features::add`, `features::vote`,
-   `auth::change_password`.
+   `auth::change_password`, and `home::render_dashboard_extend_partial` /
+   `home::render_dashboard_extend_packs_partial` (no page links to them since
+   the home and pack pages link to `/studio` directly).
 4. In `frontend/`, drop the Alpine stores `imageGenForm`, `videoGenForm` and
    `createModelForm`, and the htmx helpers in `frontend/lib/api.ts`. In
    `assets/static/js/lib.js`, drop `uploadImageFromUrlToS3`,

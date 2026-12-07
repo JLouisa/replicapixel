@@ -2,7 +2,6 @@
 {% set image_before_link = options.web_images.before_after.before | web_image | safe %}
 {% set image_after_link = options.web_images.before_after.after | web_image | safe  %}
 {% set studio_model_link = website.website_routes.dashboard_routes.sidebar.training_models %}
-{% set studio_model_partial_link = website.website_routes.home.dashboard_extend %}
 
 <div class="flex flex-col md:flex-row items-center gap-8 max-w-7xl mx-auto mt-28 relative">
   <div
@@ -24,18 +23,15 @@
       {{ t(key="feature-headshots-title", lang=lang) }}
     </h1>
     <p class="text-white text-lg">{{ t(key="feature-headshots-description", lang=lang) }}</p>
-    <button
-      hx-get="{{ studio_model_partial_link | safe }}"
-      hx-target="#app"
-      hx-swap="innerHTML"
-      hx-push-url="{{ studio_model_link | safe }}"
-      class="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-3 rounded-full font-semibold flex items-center gap-2 mx-auto md:mx-0 cursor-pointer"
+    <a
+      href="{{ studio_model_link | safe }}"
+      class="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-3 rounded-full font-semibold flex w-fit items-center gap-2 mx-auto md:mx-0 cursor-pointer"
     >
       {{ t(key="feature-headshots-cta", lang=lang) }}
       <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
         <path d="M17 8l4 4m0 0l-4 4m4-4H3"></path>
       </svg>
-    </button>
+    </a>
   </div>
 
   <!-- Image Comparison Section -->

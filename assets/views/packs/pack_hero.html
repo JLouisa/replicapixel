@@ -1,4 +1,4 @@
-{% set pack_extend_link = website.website_routes.home.dashboard_packs_extend %} {% set pack_link =
+{% set pack_link =
 website.website_routes.dashboard_routes.sidebar.packs %} {% set pack = options.pack %}
 
 <div class="fixed top-14 sm:top-18 left-0 p-4 z-30 flex items-center justify-center gap-2">
@@ -107,15 +107,9 @@ website.website_routes.dashboard_routes.sidebar.packs %} {% set pack = options.p
             </ul>
           </div>
           <div class="w-full flex flex-1 items-center justify-center">
-            <button
-              hx-get="{{pack_extend_link | safe}}"
-              hx-target="#app"
-              hx-swap="innerHTML"
-              hx-push-url="{{pack_link |safe}}"
-              class="btn btn-secondary text-black w-full mt-4 sm:mt-2"
-            >
+            <a href="{{pack_link | safe}}" class="btn btn-secondary text-black w-full mt-4 sm:mt-2">
               {{ t(key="pack-cta-button", lang=lang) }}
-            </button>
+            </a>
           </div>
         </div>
       </div>

@@ -202,3 +202,9 @@ settings:
       max: {{ get_env(name="STRIPE_MAX") }}
   redis:
     redis_url: {{ get_env(name="REDIS_URL") }}
+  # Which app answers /studio: "spa" is the SolidJS studio in frontendv2,
+  # served from spa_dir (build it with `npm run build` in frontendv2);
+  # "tera" is the server-rendered dashboard.
+  dashboard:
+    kind: {{ get_env(name="DASHBOARD", default="tera") }}
+    spa_dir: {{ get_env(name="DASHBOARD_SPA_DIR", default="frontendv2/dist") }}

@@ -1,4 +1,4 @@
-use crate::domain::settings::Settings;
+use crate::domain::settings::{DashboardKind, DashboardSettings, Settings};
 use crate::middleware::cookie::CookieConsentLayer;
 #[allow(unused_imports)]
 use crate::{
@@ -56,10 +56,11 @@ impl Hooks for App {
             Box::new(initializers::axum_session::AxumSessionInitializer),
             Box::new(initializers::oauth2::OAuth2StoreInitializer),
             Box::new(initializers::settle_stuck::SettleStuck),
+            Box::new(initializers::studio::Studio),
         ])
     }
 
-    fn routes(_ctx: &AppContext) -> AppRoutes {
+    fn routes(ctx: &AppContext) -> AppRoutes {
         let mut routes = AppRoutes::with_default_routes()
             .add_route(controllers::video::routes())
             .add_route(controllers::other::routes())
@@ -71,13 +72,17 @@ impl Hooks for App {
             .add_route(controllers::payment::routes().layer(CookieConsentLayer::new()))
             .add_route(controllers::images::routes())
             .add_route(controllers::home::routes().layer(CookieConsentLayer::new()))
-            .add_route(controllers::dashboard::routes().layer(CookieConsentLayer::new()))
             .add_route(controllers::training_models::routes())
             .add_route(controllers::webhooks::routes())
             .add_route(controllers::api_v2::routes())
             .add_route(controllers::policy::routes())
             .add_route(controllers::auth::routes().layer(CookieConsentLayer::new()));
 
+        // `/studio` is either this or the SolidJS studio (initializers::studio).
+        if DashboardSettings::load(ctx).kind == DashboardKind::Tera {
+            routes =
+                routes.add_route(controllers::dashboard::routes().layer(CookieConsentLayer::new()));
+        }
         if cfg!(debug_assertions) {
             routes = routes.add_route(controllers::admin::routes());
         }
