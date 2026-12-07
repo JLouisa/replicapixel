@@ -1,5 +1,6 @@
 # -------- STAGE 1: Builder --------
-FROM lukemathwalker/cargo-chef:latest-rust-1.83.0 AS builder
+# Same Rust as development (rustup stable); bookworm like the runtime image.
+FROM lukemathwalker/cargo-chef:latest-rust-1.100.1-bookworm AS builder
 
 WORKDIR /usr/src
 
@@ -12,18 +13,18 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN curl -fsSL https://bun.sh/install | bash
 ENV PATH="/root/.bun/bin:${PATH}"
 
-# Cache build dependencies
+# Cache build dependencies, for the musl target the binary is built for
 COPY Cargo.toml Cargo.lock ./
 COPY migration/Cargo.toml ./migration/Cargo.toml
+RUN rustup target add x86_64-unknown-linux-musl
 RUN cargo chef prepare --recipe-path recipe.json
-RUN cargo chef cook --release --recipe-path recipe.json
+RUN cargo chef cook --release --target x86_64-unknown-linux-musl --recipe-path recipe.json
 
 # Copy source and build
 COPY . .
 WORKDIR /usr/src/frontend
 RUN bun install && bun run build
 WORKDIR /usr/src
-RUN rustup target add x86_64-unknown-linux-musl
 RUN cargo build --release --target x86_64-unknown-linux-musl --locked
 
 # Download static ffmpeg binary only
