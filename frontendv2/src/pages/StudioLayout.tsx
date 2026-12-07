@@ -25,7 +25,7 @@ export default function StudioLayout(props: RouteSectionProps) {
   });
 
   return (
-    <div class="w-screen h-screen flex flex-col overflow-hidden">
+    <div class="w-full h-screen flex flex-col overflow-hidden">
       <div class="bg-base">
         <Suspense fallback={<NavbarSkeleton />}>
           <Show when={session()} fallback={<NavbarSkeleton />}>

@@ -73,9 +73,3 @@
   animation: shine 1.2s ease-out;
   pointer-events: none;
 }
-
-/* Inline SVG icons keep the markup of the old Tera partials; let the wrapper
-   behave like the bare <svg> did. */
-.icon {
-  display: contents;
-}

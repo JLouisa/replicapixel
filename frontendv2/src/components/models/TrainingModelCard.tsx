@@ -114,8 +114,10 @@ export function TrainingModelCard(props: { model: TrainingModel }) {
   const model = () => props.model;
 
   return (
+    // `relative` keeps the card's sr-only text inside it; without a positioned
+    // parent, cards below the fold made the whole page scroll.
     <div
-      class={`min-w-48 sm:max-w-72 shadow-md rounded-xl duration-500 hover:scale-105 hover:shadow-xl ${
+      class={`relative min-w-48 sm:max-w-72 shadow-md rounded-xl duration-500 hover:scale-105 hover:shadow-xl ${
         cardColors[model().training_status] ?? "bg-white text-gray-900"
       }`}
     >
