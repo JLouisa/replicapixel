@@ -145,8 +145,9 @@ Not ported: `account/` and `notification/` (static mock-ups with no route in
 The Tera dashboard stays as a fallback (`DASHBOARD=tera`) until this app is in
 production. Then:
 
-1. Build `frontendv2` in the Docker image, copy `dist/` next to the binary
-   (`settings.dashboard.spa_dir`) and set `DASHBOARD=spa`.
+1. Set `DASHBOARD=spa` in production. The Docker image already builds this app
+   (the `studio` stage) and ships `dist/` where `settings.dashboard.spa_dir`
+   expects it.
 2. Remove the `/studio` routes and handlers in `src/controllers/dashboard.rs`
    and `src/views/dashboard.rs`, and `assets/views/dashboard/`.
 3. Remove the htmx-only handlers and their Tera views/partials:

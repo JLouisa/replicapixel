@@ -10,6 +10,15 @@ Dockerfile
 scripts/
 frontend/node_modules/
 frontend/.bun/
+# frontendv2 is built inside the image: keep the host's node_modules (other
+# platform binaries), build output and .env (VITE_USE_MOCKS) out of it.
+frontendv2/node_modules/
+frontendv2/dist/
+frontendv2/.env
+frontendv2/.env.*
+# Development configs; the image runs with -e production.
+config/local.yaml
+config/development.yaml
 .DS_Store
 .idea/
 .vscode/

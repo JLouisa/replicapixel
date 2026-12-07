@@ -1,4 +1,19 @@
-# -------- STAGE 1: Builder --------
+# -------- STAGE 1: SolidJS studio (frontendv2) --------
+# Served at /studio when DASHBOARD=spa (settings.dashboard). Vite 8 needs Node >= 22.12.
+FROM node:22-bookworm-slim AS studio
+
+WORKDIR /usr/src/frontendv2
+
+# Cache dependencies
+COPY frontendv2/package.json frontendv2/package-lock.json ./
+RUN npm ci
+
+# The studio's translations stay in the Rust app (it imports ../assets/i18n)
+COPY assets/i18n /usr/src/assets/i18n
+COPY frontendv2/ ./
+RUN npm run build
+
+# -------- STAGE 2: Builder --------
 # Same Rust as development (rustup stable); bookworm like the runtime image.
 FROM lukemathwalker/cargo-chef:latest-rust-1.100.1-bookworm AS builder
 
@@ -35,8 +50,10 @@ RUN curl -L https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-stati
 # Set permissions manually (if needed at build time):
 RUN chmod +x /usr/src/target/x86_64-unknown-linux-musl/release/replicapixel-cli /tmp/ffmpeg
 
-# -------- STAGE 2: Runtime --------
-FROM debian:bookworm-slimdebian@sha256:6ac2c08566499cc2415926653cf2ed7c3aedac445675a013cc09469c9e118fdd AS runtime
+# -------- STAGE 3: Runtime --------
+# The digest pins the image (bookworm-slim of 2026-11-24); the tag only
+# documents it. Update it for security fixes.
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS runtime
 
 # Set working directory
 WORKDIR /usr/src
@@ -55,6 +72,7 @@ RUN mkdir -p /usr/src/storage && chown -R appuser:appuser /usr/src/storage
 # Copy runtime files from builder
 COPY --from=builder /usr/src/assets ./assets
 COPY --from=builder /usr/src/config ./config
+COPY --from=studio /usr/src/frontendv2/dist ./frontendv2/dist
 COPY --from=builder /tmp/ffmpeg /usr/local/bin/ffmpeg
 COPY --from=builder /usr/src/target/x86_64-unknown-linux-musl/release/replicapixel-cli /replicapixel
 
