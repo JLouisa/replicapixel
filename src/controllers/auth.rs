@@ -331,7 +331,8 @@ async fn set_language(
             let user_pid = UserPid::new(&auth.claims.pid);
             let (_, settings) = load_user_and_settings(&ctx.db, &user_pid).await?;
             set_user_settings(&ctx.db, &cache, &user_pid, &settings, &payload.lang).await?;
-            settings.language
+            // Not `settings.language`: that row was read before the update.
+            payload.lang
         }
         Err(_) => payload.lang,
     };
