@@ -33,7 +33,7 @@ use crate::models::_entities::sea_orm_active_enums::{BasedOn, Emotion, Ethnicity
 use crate::models::users::{LoginParams, RegisterParams};
 use crate::models::PlanModel;
 use crate::service::fal_ai::fal_client::ImageQuality;
-use crate::service::redis::redis::RedisCacheDriver;
+use crate::service::redis::RedisCacheDriver;
 use crate::views::auth::{UserCreditsView, UserView};
 use crate::views::dashboard::TransactionViewList;
 use crate::views::images::{ImageView, ImageViewList};

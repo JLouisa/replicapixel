@@ -25,7 +25,7 @@ use crate::models::{
     TrainingModelModel, TransactionModel,
 };
 use crate::service::aws::s3::AwsS3;
-use crate::service::redis::redis::{load_cached_web, RedisCacheDriver};
+use crate::service::redis::{load_cached_web, RedisCacheDriver};
 use crate::views;
 use crate::views::dashboard::TransactionViewList;
 use crate::views::images::ImageViewList;

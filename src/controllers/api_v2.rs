@@ -52,7 +52,7 @@ use crate::{
     service::{
         aws::s3::AwsS3,
         fal_ai::fal_client::FalAiClient,
-        redis::redis::{load_cached_web, RedisCacheDriver},
+        redis::{load_cached_web, RedisCacheDriver},
     },
     views::{
         auth::{UserCreditsView, UserView},

@@ -21,8 +21,8 @@ use crate::{
         PlanModel, UserModel, UserSettingsModel,
     },
     service::{
-        redis::redis::{RedisCacheDriver, RedisKey},
-        stripe::stripe::StripeClient,
+        redis::{RedisCacheDriver, RedisKey},
+        stripe::StripeClient,
     },
     views::{self, auth::CurrentResponse, payment::PricingView},
 };

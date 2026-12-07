@@ -1,4 +1,4 @@
-use super::stripe::StripeClientError;
+use super::StripeClientError;
 use std::marker::PhantomData;
 use stripe::{
     CheckoutSessionMode, CheckoutSessionUiMode, Currency, Metadata, ParseIdError, StripeError,

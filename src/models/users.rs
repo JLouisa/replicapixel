@@ -17,7 +17,7 @@ use super::{
 };
 use crate::{
     models::_entities::sea_orm_active_enums::{Account, PlanNames},
-    service::stripe::stripe::StripeClient,
+    service::stripe::StripeClient,
 };
 use loco_oauth2::models::users::OAuth2UserTrait;
 

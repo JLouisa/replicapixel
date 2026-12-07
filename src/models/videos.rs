@@ -13,7 +13,7 @@ use crate::{
     service::{
         aws::s3::{AwsS3, S3Key},
         fal_ai::fal_client::{DurationSeconds, FalModel, QueueResponse},
-        redis::redis::{RedisCacheDriver, RedisKey},
+        redis::{RedisCacheDriver, RedisKey},
     },
     views::videos::{VideoView, VideoViewList},
 };

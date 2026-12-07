@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     domain::website::MetaPixel,
-    service::meta::meta::{EventData, MetaConversionApiClient},
+    service::meta::{EventData, MetaConversionApiClient},
 };
 
 pub struct MetaConversionApiWorker {

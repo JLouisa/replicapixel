@@ -12,7 +12,7 @@ use crate::models::join::user_video::load_user_and_video;
 use crate::models::videos::{VideoGenRequestParams, VideoModelList};
 use crate::models::{UserModel, VideoModel};
 use crate::service::aws::s3::AwsS3;
-use crate::service::redis::redis::RedisCacheDriver;
+use crate::service::redis::RedisCacheDriver;
 use crate::views;
 use crate::views::videos::VideoViewList;
 use crate::{

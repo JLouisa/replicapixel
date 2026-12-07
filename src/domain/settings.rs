@@ -1,9 +1,9 @@
 use crate::service::{
     aws::s3::{AwsS3, AwsSettings},
     fal_ai::fal_client::{FalAiClient, FalAiSettings},
-    meta::meta::MetaConversionApiClient,
-    redis::redis::{RedisCacheDriver, RedisSettings},
-    stripe::stripe::{StripeClient, StripeSettings},
+    meta::MetaConversionApiClient,
+    redis::{RedisCacheDriver, RedisSettings},
+    stripe::{StripeClient, StripeSettings},
 };
 use loco_rs::{app::AppContext, Error, Result};
 use serde::Deserialize;

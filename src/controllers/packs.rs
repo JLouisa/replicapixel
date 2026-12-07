@@ -27,8 +27,8 @@ use crate::{
     service::{
         aws::s3::AwsS3,
         fal_ai::fal_client::FalAiClient,
-        // meta::meta::{EventData, UserData},
-        redis::redis::{load_cached_web, RedisCacheDriver},
+        // meta::{EventData, UserData},
+        redis::{load_cached_web, RedisCacheDriver},
     },
     views::{self, auth::UserView, images::ImageViewList, packs::PackView},
     // workers::meta_worker::{MetaConversionApiWorker, MetaConversionApiWorkerArgs},

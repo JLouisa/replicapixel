@@ -13,8 +13,8 @@ use crate::models::join::user_credits_models::load_user_credit_training;
 use crate::models::packs::PackModelList;
 use crate::models::users::UserPid;
 use crate::models::{PackModel, PlanModel, TransactionModel, UserModel};
-use crate::service::meta::meta::{EventData, UserData};
-use crate::service::redis::redis::{
+use crate::service::meta::{EventData, UserData};
+use crate::service::redis::{
     load_cached_web, load_from_file_and_cache, RedisCacheDriver, RedisKey,
 };
 use crate::views;

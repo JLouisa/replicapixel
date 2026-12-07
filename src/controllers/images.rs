@@ -25,7 +25,7 @@ use crate::models::users::UserPid;
 use crate::models::{ImageEntity, ImageModel, TrainingModelModel, UserCreditModel, UserModel};
 use crate::service::aws::s3::{AwsS3, S3Key};
 use crate::service::fal_ai::fal_client::{FalModel, ImageQuality, Lora};
-use crate::service::redis::redis::RedisCacheDriver;
+use crate::service::redis::RedisCacheDriver;
 use crate::views::images::{ImageView, ImageViewList};
 use crate::{service::fal_ai::fal_client::FalAiClient, views};
 

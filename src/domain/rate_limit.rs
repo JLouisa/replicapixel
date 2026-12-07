@@ -6,7 +6,7 @@
 use ring::digest::{digest, SHA256};
 use std::time::Duration;
 
-use crate::service::redis::redis::RedisCacheDriver;
+use crate::service::redis::RedisCacheDriver;
 
 /// The message shown when a limit is reached.
 pub const TOO_MANY_ATTEMPTS: &str = "Too many attempts. Please wait a few minutes and try again.";

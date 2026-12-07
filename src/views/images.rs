@@ -11,7 +11,7 @@ use crate::models::images::{ImageNew, ImagesModelList};
 use crate::models::{ImageModel, UserCreditModel};
 use crate::models::{_entities::images, images::ImageNewList};
 use crate::service::aws::s3::{AwsError, AwsS3, S3Key};
-use crate::service::redis::redis::{RedisCacheDriver, RedisDbError};
+use crate::service::redis::{RedisCacheDriver, RedisDbError};
 
 pub fn image_router(v: &impl ViewRenderer, website_options: &WebsiteOptions) -> Result<Response> {
     format::render().view(

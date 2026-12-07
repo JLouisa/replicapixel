@@ -1,7 +1,7 @@
 use crate::domain::cookie::UserCookieTrait;
 use crate::models::users::RegisterParams;
 use crate::models::UserModel;
-use crate::service::stripe::stripe::StripeClient;
+use crate::service::stripe::StripeClient;
 use crate::views;
 use loco_rs::controller::ErrorDetail;
 use loco_rs::prelude::*;

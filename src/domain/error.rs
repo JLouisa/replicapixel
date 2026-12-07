@@ -5,10 +5,10 @@ use crate::{
     service::{
         aws::s3::AwsError,
         fal_ai::fal_client::FalAiClientError,
-        meta::meta::MetaConversionApiError,
+        meta::MetaConversionApiError,
         stripe::{
-            stripe::StripeClientError, stripe_builder::StripeCheckoutBuilderErr,
-            stripe_service::StripeServiceError,
+            stripe_builder::StripeCheckoutBuilderErr, stripe_service::StripeServiceError,
+            StripeClientError,
         },
     },
 };

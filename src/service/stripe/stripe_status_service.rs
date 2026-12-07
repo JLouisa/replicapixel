@@ -1,7 +1,7 @@
 use serde::Serialize;
 use stripe::{CheckoutSession, CheckoutSessionId, CheckoutSessionStatus};
 
-use super::stripe::StripeClient;
+use super::StripeClient;
 
 #[derive(Debug, Serialize)]
 pub struct Session {

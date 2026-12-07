@@ -1,3 +1,5 @@
+// main returns Loco's Result, whose Error is large; allowed as in src/lib.rs.
+#![allow(clippy::result_large_err)]
 #[allow(unused_imports)]
 use loco_rs::{cli::playground, prelude::*};
 use replicapixel::app::App;

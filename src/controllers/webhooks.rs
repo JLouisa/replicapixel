@@ -10,14 +10,14 @@ use crate::models::{ImageModel, TrainingModelModel, VideoModel};
 use crate::service::fal_ai::fal_client::{
     FalAiClient, FalModel, FalWebhook, FalWebhookStatus, ImageOutput, TrainingOutput, VideoOutput,
 };
-use crate::service::meta::meta::{EventData, UserData};
+use crate::service::meta::{EventData, UserData};
 use crate::workers::downloader::DownloadWorker;
 use crate::workers::downloader::DownloadWorkerArgs;
 use crate::workers::image_copy::{ImageCopyWorker, ImageCopyWorkerArgs};
 use crate::workers::meta_worker::{MetaConversionApiWorker, MetaConversionApiWorkerArgs};
 use crate::{
-    service::stripe::stripe::StripeClient,
     service::stripe::stripe_service::{StripeServiceError, StripeWebhookService},
+    service::stripe::StripeClient,
 };
 use axum::{
     body::Bytes,

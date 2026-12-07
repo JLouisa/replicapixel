@@ -25,11 +25,8 @@ use crate::{
         join::{user_credits_models::load_user_and_credits, user_order::load_user_and_order},
     },
     service::{
-        meta::meta::{EventData, UserData},
-        stripe::{
-            stripe::{StripeClient, StripeClientError},
-            stripe_builder::StripeOptionsBuilder,
-        },
+        meta::{EventData, UserData},
+        stripe::{stripe_builder::StripeOptionsBuilder, StripeClient, StripeClientError},
     },
     views,
     workers::meta_worker::{MetaConversionApiWorker, MetaConversionApiWorkerArgs},
