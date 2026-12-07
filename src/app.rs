@@ -13,12 +13,13 @@ use loco_rs::{
     boot::{create_app, BootResult, StartMode},
     config::Config,
     controller::AppRoutes,
-    db::{self, truncate_table},
+    db::truncate_table,
     environment::Environment,
     task::Tasks,
     Result,
 };
 use migration::Migrator;
+use sea_orm::ConnectionTrait;
 use std::path::Path;
 
 pub struct App;
@@ -119,9 +120,19 @@ impl Hooks for App {
         truncate_table(&ctx.db, users::Entity).await?;
         Ok(())
     }
+    /// SQL fixtures, as Loco's YAML seeding cannot reset the id sequence of
+    /// a quoted table name like "Users". Rows that already exist are kept.
     async fn seed(ctx: &AppContext, base: &Path) -> Result<()> {
-        db::seed::<users::ActiveModel>(&ctx.db, &base.join("users.yaml").display().to_string())
-            .await?;
+        // Plans, packs and their translations, which the site needs to work.
+        let mut files = vec!["reference_data.sql"];
+        // Test users with a published password hash: never in production.
+        if ctx.environment != Environment::Production {
+            files.push("users.sql");
+        }
+        for file in files {
+            let sql = std::fs::read_to_string(base.join(file))?;
+            ctx.db.execute_unprepared(&sql).await?;
+        }
         Ok(())
     }
 

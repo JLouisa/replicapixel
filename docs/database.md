@@ -45,16 +45,22 @@ You can apply it:
 
 $ cargo loco db migrate
 
-# Generate back entities (Rust code) from it:
+### Schema changes (SeaORM)
 
-$ bunx prisma migrate dev --name FixEnumTypeMappingRest
-$ cargo loco db entities
+The schema is the SeaORM migrations in `migration/src`, one per table
+(`m..._create_<table>`), written like any Loco migration (`table_auto_tz`,
+`pk_auto`, foreign keys, indexes). The schema was managed with Prisma until
+December 2026; the tables keep Prisma's names ("Users", "Images", ...) and
+Postgres enum types (`migration/src/enums.rs`). Tables, indexes and enum types
+are only created when missing, so a database Prisma built takes these
+migrations without change. The server runs pending migrations at startup
+(`auto_migrate`).
 
-### Prisma:
-
-bunx prisma migrate dev --name <Name the migration>
-bunx prisma migrate reset --force
-bunx prisma db seed
+cargo loco g migration <Name> [columns]   # new migration in migration/src
+cargo loco db migrate                     # apply pending migrations
+cargo loco db entities                    # regenerate src/models/_entities from the database
+cargo loco db seed                        # plans, packs and translations (src/fixtures/*.sql);
+                                          # test users too, except in production
 
 ## Create Controller
 

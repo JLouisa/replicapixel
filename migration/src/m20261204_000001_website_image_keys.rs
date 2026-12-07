@@ -59,7 +59,7 @@ fn key_of(value: &str) -> String {
 #[async_trait::async_trait]
 impl MigrationTrait for Migration {
     async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
-        // "Packs" is created by the Prisma schema; without it there is nothing to update.
+        // Without "Packs" (made by the packs migration) there is nothing to update.
         if !manager.has_table("Packs").await? {
             return Ok(());
         }

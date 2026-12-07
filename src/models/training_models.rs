@@ -210,7 +210,7 @@ impl Model {
     ) -> ModelResult<Vec<Model>> {
         let training = training_models::Entity::find()
             .filter(training_models::Column::UserId.eq(user_id))
-            .filter(training_models::Column::TrainingStatus.eq(Status::Completed)) //? Bugged. Map lowercase in Prisma to fix
+            .filter(training_models::Column::TrainingStatus.eq(Status::Completed))
             .order_by_desc(training_models::Column::CreatedAt)
             .all(db)
             .await?;
