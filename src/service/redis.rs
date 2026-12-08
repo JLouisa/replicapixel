@@ -28,6 +28,16 @@ pub type RedisDbResult<T> = std::result::Result<T, RedisDbError>;
 
 use redis::aio::ConnectionManager;
 
+/// The start of every key this app uses in Redis. On the shared Redis the
+/// app's user may only touch keys under it (any other key fails with NOPERM),
+/// so keys are built with [`prefixed_key`], never by hand.
+pub const KEY_PREFIX: &str = "replicapixel:";
+
+/// The Redis key for `name`: `replicapixel:<name>`.
+pub fn prefixed_key(name: impl std::fmt::Display) -> String {
+    format!("{KEY_PREFIX}{name}")
+}
+
 const WEB_IMAGES_TTL_SECONDS: u64 = match !cfg!(debug_assertions) {
     true => 3600,
     false => 60,
@@ -107,8 +117,9 @@ impl UserModel {
     }
 }
 impl RedisKey {
+    /// The key in Redis, under [`KEY_PREFIX`].
     pub fn to_key(&self) -> String {
-        match self {
+        let name = match self {
             Self::User(uuid) => format!("user:{}", uuid.as_ref()),
             Self::UserSetting(uuid) => format!("user:setting:{}", uuid.as_ref()),
             Self::S3PreUrl(uuid) => format!("s3:preurl:{}", uuid),
@@ -117,7 +128,8 @@ impl RedisKey {
             Self::Packs(lang) => format!("packs:{}", lang),
             Self::Pricing(lang) => format!("pricing:{}", lang),
             Self::WebImages => String::from("web:images"),
-        }
+        };
+        prefixed_key(name)
     }
 }
 
@@ -164,10 +176,10 @@ impl RedisCacheDriver {
 }
 
 impl RedisCacheDriver {
-    /// Counts one more attempt at `key`, and says whether it is within `limit`
-    /// attempts per `window` (which starts at the first attempt). When Redis
-    /// cannot be reached the attempt is allowed: an outage must not lock
-    /// everyone out.
+    /// Counts one more attempt at `key` (built with [`prefixed_key`]), and
+    /// says whether it is within `limit` attempts per `window` (which starts
+    /// at the first attempt). When Redis cannot be reached the attempt is
+    /// allowed: an outage must not lock everyone out.
     pub async fn count_attempt(&self, key: &str, limit: u64, window: Duration) -> bool {
         let mut conn = self.client.clone();
         let counted: RedisResult<(u64,)> = redis::pipe()
@@ -265,11 +277,11 @@ impl RedisCacheDriver {
         let raw_values: Vec<Option<String>> = conn.mget(keys).await?;
         Ok(raw_values)
     }
-    pub async fn set_s3_pre_url(&self, key: &ImageView) -> RedisDbResult<()> {
+    pub async fn set_s3_pre_url(&self, image: &ImageView) -> RedisDbResult<()> {
         let mut conn = self.client.clone();
         let time = 60 * 60 * 23;
         let _: () = conn
-            .set_ex(key.pid.to_string(), key.s3_pre_url.to_owned(), time)
+            .set_ex(prefixed_key(image.pid), image.s3_pre_url.to_owned(), time)
             .await?;
         Ok(())
     }
@@ -283,10 +295,10 @@ impl RedisCacheDriver {
         let _: () = conn.set_ex(redis_keys.to_key(), s3_pre_url, time).await?;
         Ok(())
     }
-    pub async fn get_s3_pre_url(&self, key: &ImageView) -> RedisDbResult<String> {
+    pub async fn get_s3_pre_url(&self, image: &ImageView) -> RedisDbResult<String> {
         let mut conn = self.client.clone();
         let value: Option<String> = conn
-            .get(key.pid.to_string())
+            .get(prefixed_key(image.pid))
             .await
             .map_err(RedisDbError::from)?;
         value.ok_or(RedisDbError::NotFound)

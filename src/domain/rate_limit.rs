@@ -6,7 +6,7 @@
 use ring::digest::{digest, SHA256};
 use std::time::Duration;
 
-use crate::service::redis::RedisCacheDriver;
+use crate::service::redis::{prefixed_key, RedisCacheDriver};
 
 /// The message shown when a limit is reached.
 pub const TOO_MANY_ATTEMPTS: &str = "Too many attempts. Please wait a few minutes and try again.";
@@ -71,7 +71,7 @@ impl Limit {
     }
 
     async fn allows(&self, cache: &RedisCacheDriver, who: &str) -> bool {
-        let key = format!("rate:{}:{who}", self.name);
+        let key = prefixed_key(format_args!("rate:{}:{who}", self.name));
         cache.count_attempt(&key, self.max, self.window).await
     }
 }

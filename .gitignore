@@ -28,3 +28,5 @@ target/
 assets/static/css/output.css
 assets/static/js/index.js
 assets/static/js/cookie-consent.js
+
+/backup

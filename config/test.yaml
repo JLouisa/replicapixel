@@ -29,7 +29,7 @@ server:
       folder:
         uri: "/static"
         path: "assets/static"
-      fallback: "assets/static/404.html"
+      fallback: "assets/views/404.html"
 
 # Worker Configuration
 workers:
@@ -65,12 +65,41 @@ mailer:
     #   user:
     #   password:
 
-# Initializers Configuration
-# initializers:
-#  oauth2:
-#    authorization_code: # Authorization code grant type
-#      - client_identifier: google # Identifier for the OAuth2 provider. Replace 'google' with your provider's name if different, must be unique within the oauth2 config.
-#        ... other fields
+# Initializers Configuration. OAuth2 with made-up clients: the tests never
+# reach Google or GitHub.
+initializers:
+  oauth2:
+    authorization_code:
+      - client_identifier: google
+        client_credentials:
+          client_id: test-google-client-id
+          client_secret: test-google-client-secret
+        url_config:
+          auth_url: https://accounts.google.com/o/oauth2/auth
+          token_url: https://www.googleapis.com/oauth2/v3/token
+          redirect_url: http://localhost:5150/api/oauth2/google/callback/cookie
+          profile_url: https://openidconnect.googleapis.com/v1/userinfo
+          scopes:
+            - https://www.googleapis.com/auth/userinfo.email
+            - https://www.googleapis.com/auth/userinfo.profile
+        cookie_config:
+          protected_url: http://localhost:5150/studio
+        timeout_seconds: 600
+      - client_identifier: github
+        client_credentials:
+          client_id: test-github-client-id
+          client_secret: test-github-client-secret
+        url_config:
+          auth_url: https://github.com/login/oauth/authorize
+          token_url: https://github.com/login/oauth/access_token
+          redirect_url: http://localhost:5150/api/oauth2/github/callback/jwt
+          profile_url: https://api.github.com/user
+          scopes:
+            - read:user
+            - user:email
+        cookie_config:
+          protected_url: http://localhost:5150/studio
+        timeout_seconds: 600
 
 # Database Configuration
 database:
@@ -101,3 +130,46 @@ auth:
     secret: ImO99RML75qwQmFo5xsl
     # Token expiration time in seconds
     expiration: 604800 # 7 days
+
+# The app's own settings (src/domain/settings.rs). Every outside service gets
+# made-up values, so the tests never call one; only Postgres (above) and
+# Redis come from the environment.
+settings:
+  website:
+    name: ReplicaPixel
+    site: http://localhost:5150
+    site_domain: localhost
+    from_email: test@example.com
+    support_email: support@example.com
+    google:
+      google_client_id: test-google-client-id
+    meta_pixel:
+      meta_pixel_id: 1234567890
+      meta_pixel_secret: test-meta-pixel-secret
+  aws:
+    access_key_id: test-access-key-id
+    secret_access_key: test-secret-access-key
+    s3:
+      # A region that does not exist, so no request reaches S3.
+      region: test-nowhere-1
+      bucket_name: replicapixel-test
+      access_time: 3600
+  fal_ai:
+    fal_key: test-fal-key
+    fal_queue_url: http://127.0.0.1:9
+    webhook_url: "?fal_webhook="
+    webhook_base_url: http://localhost:5150
+    fal_jwks_url: http://127.0.0.1:9/jwks.json
+    webhook_verify: enforce
+  stripe:
+    site: http://localhost:5150
+    stripe_secret_key: sk_test_not_a_real_key
+    stripe_publishable_key: pk_test_not_a_real_key
+    stripe_webhook_secret: whsec_test_not_a_real_secret
+  redis:
+    redis_url: {{ get_env(name="REDIS_URL", default="redis://127.0.0.1") }}
+  dashboard:
+    # The server-rendered dashboard: the tests do not build the SolidJS studio.
+    kind: tera
+    # Required by the settings, unused with `tera`.
+    spa_dir: frontendv2/dist
